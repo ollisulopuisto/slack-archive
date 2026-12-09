@@ -63,6 +63,7 @@ export const NO_SLACK_CONNECT = findCliParameter("--no-slack-connect");
 export const FORCE_HTML_GENERATION = findCliParameter(
   "--force-html-generation",
 );
+export const BACKFILL = findCliParameter("--backfill");
 export const EXCLUDE_CHANNELS = getCliParameter("--exclude-channels");
 
 /**

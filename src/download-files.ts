@@ -153,43 +153,55 @@ async function downloadFile(
   i: number,
   total: number,
   spinner: Ora,
-) {
+): Promise<number> {
   const { thumb_pdf } = file as any;
 
   const fileUrl = fileDownloadUrl(file as ArchivedFile);
   const name = archivedFileName(file as ArchivedFile);
 
-  if (!fileUrl || !name) return;
+  if (!fileUrl || !name) return 0;
+
+  let failed = 0;
 
   spinner.text = `Downloading ${i}/${total}: ${fileUrl}`;
 
   const filePath = getChannelUploadFilePath(channelId, name);
 
-  await downloadURL(fileUrl, filePath);
+  if ((await downloadURL(fileUrl, filePath)) === "failed") {
+    failed++;
+  }
 
   // Any file Slack made a PDF preview for, not only PDFs themselves: the
   // pages show that preview for every non-image attachment, so a .docx whose
   // thumbnail was never fetched is a broken image on the site.
   if (thumb_pdf) {
     spinner.text = `Downloading ${i}/${total}: ${thumb_pdf}`;
-    await downloadURL(
+    const thumbOutcome = await downloadURL(
       thumb_pdf,
       getChannelUploadFilePath(
         channelId,
         archivedThumbName(file as ArchivedFile)!,
       ),
     );
+    if (thumbOutcome === "failed") {
+      failed++;
+    }
   }
+
+  return failed;
 }
 
-export async function downloadFilesForChannel(channelId: string, spinner: Ora) {
+export async function downloadFilesForChannel(
+  channelId: string,
+  spinner: Ora,
+): Promise<number> {
   if (NO_FILE_DOWNLOAD) {
-    return;
+    return 0;
   }
 
   // Whose files this archive does not fetch: see EXCLUDE_USER_FILES.
   const skip = skipsFiles(EXCLUDE_USER_FILES, await getUsers());
-  const messages = await getMessages(channelId);
+  const messages = await getMessages(channelId, true);
   const channels = await getChannels();
   const channel = channels.find(({ id }) => id === channelId);
   const fileMessages = messages.filter(
@@ -207,6 +219,7 @@ export async function downloadFilesForChannel(channelId: string, spinner: Ora) {
   };
 
   spinner.text = getSpinnerText(0);
+  let failed = 0;
 
   for (const [i, fileMessage] of fileMessages.entries()) {
     if (!fileMessage.files && !fileMessage.replies) {
@@ -217,7 +230,13 @@ export async function downloadFilesForChannel(channelId: string, spinner: Ora) {
       for (const file of fileMessage.files) {
         spinner.text = getSpinnerText(i);
         spinner.render();
-        await downloadFile(file, channelId, i, fileMessages.length, spinner);
+        failed += await downloadFile(
+          file,
+          channelId,
+          i,
+          fileMessages.length,
+          spinner,
+        );
       }
     }
 
@@ -227,7 +246,7 @@ export async function downloadFilesForChannel(channelId: string, spinner: Ora) {
           for (const file of reply.files) {
             spinner.text = getSpinnerText(i, ri);
             spinner.render();
-            await downloadFile(
+            failed += await downloadFile(
               file,
               channelId,
               i,
@@ -239,4 +258,6 @@ export async function downloadFilesForChannel(channelId: string, spinner: Ora) {
       }
     }
   }
+
+  return failed;
 }

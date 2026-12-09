@@ -22,12 +22,16 @@ import {
   getAvatarHistoryFilePath,
   NO_SLACK_CONNECT,
   NO_FILE_DOWNLOAD,
+  BACKFILL,
   EXCLUDE_CHANNELS,
   TIMEZONE,
 } from "./config.js";
 import { useTimezone } from "./timezone.js";
-import { downloadExtras } from "./messages.js";
-import { downloadMessages } from "./messages.js";
+import {
+  compareSlackTs,
+  downloadExtras,
+  downloadMessages,
+} from "./messages.js";
 import { downloadFilesForChannel, downloadURL } from "./download-files.js";
 import {
   createHtmlForChannels,
@@ -603,23 +607,35 @@ export async function main() {
         continue;
       }
 
-      // Do we already have everything?
-      slackArchiveData.channels[channel.id] =
-        slackArchiveData.channels[channel.id] || {};
-      if (slackArchiveData.channels[channel.id].fullyDownloaded) {
+      const channelState = (slackArchiveData.channels[channel.id] =
+        slackArchiveData.channels[channel.id] || {});
+      const needsBackfill = BACKFILL || !channelState.backfilledAt;
+
+      // Do we already have everything? A channel archived before a full-history
+      // sweep ran may still be missing history hidden by the free plan.
+      if (channelState.fullyDownloaded && !needsBackfill) {
         continue;
       }
 
       // Download messages & users
-      let downloadData = await downloadMessages(
+      const downloadData = await downloadMessages(
         channel,
         i,
         selectedChannels.length,
+        { backfill: needsBackfill },
       );
-      let result = downloadData.messages;
-      newMessages[channel.id] = downloadData.new;
 
-      await downloadExtras(channel, result, users);
+      if (downloadData.skippedError) {
+        messagesCache[channel.id] = downloadData.messages;
+        channelState.messages = downloadData.messages.length;
+        continue;
+      }
+
+      let result = downloadData.messages;
+      const extrasResult = await downloadExtras(channel, result, users, {
+        backfill: needsBackfill,
+      });
+      newMessages[channel.id] = downloadData.new + extrasResult.changedThreads;
       await downloadAvatars();
 
       // Sort messages
@@ -629,28 +645,39 @@ export async function main() {
       spinner.render();
 
       result = uniqBy(result, "ts");
-      result = result.sort((a, b) => {
-        return parseFloat(b.ts || "0") - parseFloat(a.ts || "0");
-      });
+      result = result.sort((a, b) => compareSlackTs(b.ts, a.ts));
 
       await saveData(() => writeAndMerge(USERS_DATA_PATH, users));
       await saveData(() =>
         writeJsonArray(getChannelDataFilePath(channel.id!), result),
       );
 
+      // Populate cache before file download so it does not re-parse large
+      // channel JSON files right after writing them.
+      messagesCache[channel.id!] = result;
+
       // Download files. This needs to run after the messages are saved to disk
       // since it uses the message data to find which files to download.
-      await downloadFilesForChannel(channel.id!, spinner);
-
-      // Update the data load cache
-      messagesCache[channel.id!] = result;
+      const failedFiles = await downloadFilesForChannel(channel.id!, spinner);
 
       // Update the data
       const { is_archived, is_im, is_user_deleted } = channel;
       if (is_archived || (is_im && is_user_deleted)) {
-        slackArchiveData.channels[channel.id].fullyDownloaded = true;
+        channelState.fullyDownloaded = true;
       }
-      slackArchiveData.channels[channel.id].messages = result.length;
+      channelState.messages = result.length;
+      if (
+        needsBackfill &&
+        downloadData.completed &&
+        extrasResult.allThreadsCompleted &&
+        failedFiles === 0
+      ) {
+        channelState.backfilledAt = new Date().toISOString();
+      }
+
+      // Checkpoint after each channel so an interrupted backfill resumes from
+      // the next channel instead of starting over.
+      await saveData(() => setSlackArchiveData(slackArchiveData));
 
       spinner.succeed(`Saved message data for ${channel.name || channel.id}`);
     }

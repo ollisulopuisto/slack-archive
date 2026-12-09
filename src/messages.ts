@@ -1,133 +1,415 @@
 import { ConversationsHistoryResponse } from "@slack/web-api";
 import ora from "ora";
 
+import { isHiddenFile } from "./archived-files.js";
 import { Channel, ArchiveMessage, Message, Users } from "./interfaces.js";
-import { getMessages } from "./data-load.js";
+import { getMessages, messagesCache } from "./data-load.js";
 import { isThread } from "./threads.js";
-import { downloadUser, getName } from "./users.js";
+import { downloadUser } from "./users.js";
 import { getWebClient } from "./web-client.js";
 
 function isConversation(input: any): input is ConversationsHistoryResponse {
   return !!input.messages;
 }
 
-interface DownloadMessagesResult {
+const INACCESSIBLE_CHANNEL_ERRORS = new Set([
+  "channel_not_found",
+  "not_in_channel",
+  "method_not_supported_for_channel_type",
+  "missing_scope",
+  "access_denied",
+  "ekm_access_denied",
+  "restricted_action",
+]);
+
+const INACCESSIBLE_THREAD_ERRORS = new Set([
+  ...INACCESSIBLE_CHANNEL_ERRORS,
+  "thread_not_found",
+]);
+
+export function slackErrorCode(error: unknown): string | undefined {
+  const code = (error as any)?.data?.error;
+  return typeof code === "string" ? code : undefined;
+}
+
+export function isInaccessibleChannelError(error: unknown): boolean {
+  const code = slackErrorCode(error);
+  return !!code && INACCESSIBLE_CHANNEL_ERRORS.has(code);
+}
+
+export function isInaccessibleThreadError(error: unknown): boolean {
+  const code = slackErrorCode(error);
+  return !!code && INACCESSIBLE_THREAD_ERRORS.has(code);
+}
+
+/**
+ * Compare two Slack timestamps (`"<seconds>.<microseconds>"`) ascending without
+ * losing microsecond precision to IEEE-754 double rounding.
+ */
+export function compareSlackTs(a: string = "0", b: string = "0"): number {
+  const [aSecStr = "0", aSubStr = "0"] = a.split(".");
+  const [bSecStr = "0", bSubStr = "0"] = b.split(".");
+  const aSec = Number.parseInt(aSecStr, 10) || 0;
+  const bSec = Number.parseInt(bSecStr, 10) || 0;
+  if (aSec !== bSec) return aSec - bSec;
+
+  const width = Math.max(aSubStr.length, bSubStr.length);
+  if (width === 0) return 0;
+
+  const aSub = Number.parseInt(aSubStr.padEnd(width, "0"), 10) || 0;
+  const bSub = Number.parseInt(bSubStr.padEnd(width, "0"), 10) || 0;
+  return aSub - bSub;
+}
+
+export function hasHiddenFiles(messages?: Array<Message>): boolean {
+  if (!messages) return false;
+  return messages.some(
+    (msg) =>
+      Array.isArray(msg.files) && msg.files.some((file) => isHiddenFile(file)),
+  );
+}
+
+export function mergeFiles(
+  oldFiles?: Array<any>,
+  freshFiles?: Array<any>,
+): { files: Array<any> | undefined; upgradedHidden: boolean } {
+  if (!freshFiles) {
+    return { files: oldFiles, upgradedHidden: false };
+  }
+
+  if (!oldFiles || oldFiles.length === 0) {
+    return { files: freshFiles, upgradedHidden: false };
+  }
+
+  const oldById = new Map<string, any>();
+  for (const file of oldFiles) {
+    if (file?.id) {
+      oldById.set(file.id, file);
+    }
+  }
+
+  let upgradedHidden = false;
+  const merged = freshFiles.map((freshFile) => {
+    const oldFile = freshFile?.id ? oldById.get(freshFile.id) : undefined;
+    if (!oldFile) return freshFile;
+
+    // Never downgrade an already-archived file URL back to a free-plan stub.
+    if (isHiddenFile(freshFile) && !isHiddenFile(oldFile)) {
+      return oldFile;
+    }
+
+    if (isHiddenFile(oldFile) && !isHiddenFile(freshFile)) {
+      upgradedHidden = true;
+    }
+
+    return freshFile;
+  });
+
+  return { files: merged, upgradedHidden };
+}
+
+export function mergeMessage(
+  oldMsg: ArchiveMessage,
+  freshMsg: ArchiveMessage,
+): { message: ArchiveMessage; changed: boolean } {
+  const { files, upgradedHidden } = mergeFiles(oldMsg.files, freshMsg.files);
+  const replyCountGrew =
+    (freshMsg.reply_count || 0) >
+    Math.max(oldMsg.reply_count || 0, oldMsg.replies?.length || 0);
+
+  const merged: ArchiveMessage = {
+    ...oldMsg,
+    ...freshMsg,
+  };
+
+  if (files !== undefined) {
+    merged.files = files;
+  }
+
+  // `conversations.history` omits thread replies; preserve what is already on disk.
+  if (oldMsg.replies !== undefined && freshMsg.replies === undefined) {
+    merged.replies = oldMsg.replies;
+  }
+
+  return {
+    message: merged,
+    changed: upgradedHidden || replyCountGrew,
+  };
+}
+
+/**
+ * Deduplicate and merge incoming Slack message pages into existing archived
+ * messages in O(1) per message without retaining duplicate arrays in memory.
+ */
+export function createMessageMerger(existing: Array<ArchiveMessage>) {
+  const byTs = new Map<string, ArchiveMessage>();
+  const existingTs = new Set<string>();
+  const changedTs = new Set<string>();
+
+  for (const msg of existing) {
+    if (!msg?.ts) continue;
+    if (!byTs.has(msg.ts)) {
+      byTs.set(msg.ts, msg);
+      existingTs.add(msg.ts);
+    }
+  }
+
+  return {
+    addBatch(incoming: Array<ArchiveMessage>) {
+      for (const fresh of incoming) {
+        if (!fresh?.ts) continue;
+        const current = byTs.get(fresh.ts);
+        if (!current) {
+          byTs.set(fresh.ts, fresh);
+          changedTs.add(fresh.ts);
+        } else {
+          const { message, changed } = mergeMessage(current, fresh);
+          byTs.set(fresh.ts, message);
+          if (!existingTs.has(fresh.ts) || changed) {
+            changedTs.add(fresh.ts);
+          }
+        }
+      }
+    },
+    size(): number {
+      return byTs.size;
+    },
+    changedCount(): number {
+      return changedTs.size;
+    },
+    messagesDesc(): Array<ArchiveMessage> {
+      return Array.from(byTs.values()).sort((a, b) =>
+        compareSlackTs(b.ts, a.ts),
+      );
+    },
+    messagesAsc(): Array<ArchiveMessage> {
+      return Array.from(byTs.values()).sort((a, b) =>
+        compareSlackTs(a.ts, b.ts),
+      );
+    },
+  };
+}
+
+export interface DownloadMessagesOptions {
+  backfill?: boolean;
+}
+
+export interface DownloadMessagesResult {
   messages: Array<ArchiveMessage>;
   new: number;
+  completed: boolean;
+  skippedError?: string;
 }
 
 export async function downloadMessages(
   channel: Channel,
   i: number,
   channelCount: number,
+  options: DownloadMessagesOptions = {},
 ): Promise<DownloadMessagesResult> {
-  let result: DownloadMessagesResult = {
-    messages: [],
-    new: 0,
-  };
-
   if (!channel.id) {
     console.warn(`Channel without id`, channel);
-    return result;
+    return { messages: [], new: 0, completed: true };
   }
 
-  for (const message of await getMessages(channel.id)) {
-    result.messages.push(message as ArchiveMessage);
-  }
-
+  const existing = await getMessages(channel.id);
+  const backfill = !!options.backfill;
   const oldest =
-    result.messages.length > 0 ? parseInt(result.messages[0].ts || "0", 10) : 0;
+    !backfill && existing.length > 0
+      ? parseInt(existing[0].ts || "0", 10)
+      : 0;
   const name =
     channel.name ||
     channel.id ||
     (channel as any).purpose?.value ||
     "Unknown channel";
+  const modeTag = backfill ? " [backfill]" : "";
+
+  const merger = createMessageMerger(existing);
+  // Release the cached reference while streaming so replaced message objects
+  // can be collected during large channel backfills.
+  delete messagesCache[channel.id];
 
   const spinner = ora(
-    `Downloading messages for channel ${i + 1}/${channelCount} (${name})...`,
+    `Downloading messages for channel ${i + 1}/${channelCount} (${name})${modeTag}...`,
   ).start();
 
-  for await (const page of getWebClient().paginate("conversations.history", {
-    channel: channel.id,
-    oldest,
-  })) {
-    if (isConversation(page)) {
-      const pageLength = page.messages?.length || 0;
-      const fetched = `Fetched ${pageLength} messages`;
-      const total = `(total so far: ${result.messages.length + pageLength}`;
+  try {
+    for await (const page of getWebClient().paginate("conversations.history", {
+      channel: channel.id,
+      oldest,
+      limit: 200,
+    })) {
+      if (isConversation(page)) {
+        const pageMessages = (page.messages as ArchiveMessage[]) || [];
+        merger.addBatch(pageMessages);
 
-      spinner.text = `Downloading ${
-        i + 1
-      }/${channelCount} ${name}: ${fetched} ${total})`;
-
-      result.new = result.new + (page.messages || []).length;
-
-      result.messages.unshift(...((page.messages as ArchiveMessage[]) || []));
+        spinner.text = `Downloading ${
+          i + 1
+        }/${channelCount} ${name}${modeTag}: Fetched ${pageMessages.length} messages (total: ${merger.size()}, new/updated: ${merger.changedCount()})`;
+      }
     }
+  } catch (error) {
+    if (isInaccessibleChannelError(error)) {
+      const code = slackErrorCode(error) || "inaccessible";
+      spinner.warn(
+        `Skipping channel ${i + 1}/${channelCount} (${name}): ${code} (keeping ${existing.length} archived messages)`,
+      );
+      return {
+        messages: existing,
+        new: 0,
+        completed: false,
+        skippedError: code,
+      };
+    }
+
+    spinner.fail(
+      `Failed downloading messages for channel ${i + 1}/${channelCount} (${name})`,
+    );
+    throw error;
   }
 
+  const messages = merger.messagesDesc();
+  const changed = merger.changedCount();
+
   spinner.succeed(
-    `Downloaded messages for channel ${i + 1}/${channelCount} (${name})`,
+    `Downloaded messages for channel ${i + 1}/${channelCount} (${name})${
+      backfill ? ` [backfill: +${changed}, total ${messages.length}]` : ""
+    }`,
   );
 
-  return result;
+  return {
+    messages,
+    new: changed,
+    completed: true,
+  };
+}
+
+interface DownloadRepliesResult {
+  replies: Array<Message>;
+  changed: number;
+  completed: boolean;
+}
+
+async function downloadRepliesWithStats(
+  channel: Channel,
+  message: ArchiveMessage,
+  options: DownloadMessagesOptions = {},
+): Promise<DownloadRepliesResult> {
+  const existingReplies = (message.replies || []) as ArchiveMessage[];
+
+  if (!channel.id || !message.ts) {
+    console.warn("Could not find channel or message id", channel, message);
+    return { replies: existingReplies, changed: 0, completed: true };
+  }
+
+  if (!message.reply_count) {
+    console.warn("Message has no reply count", message);
+    return { replies: existingReplies, changed: 0, completed: true };
+  }
+
+  const needsHiddenRefresh =
+    !!options.backfill && hasHiddenFiles(existingReplies);
+
+  // Do we already have all replies with no free-plan file stubs to unlock?
+  if (
+    existingReplies.length >= message.reply_count &&
+    !needsHiddenRefresh
+  ) {
+    return { replies: existingReplies, changed: 0, completed: true };
+  }
+
+  const oldest =
+    options.backfill || needsHiddenRefresh || existingReplies.length === 0
+      ? "0"
+      : existingReplies[existingReplies.length - 1].ts;
+
+  const merger = createMessageMerger(existingReplies);
+
+  try {
+    for await (const page of getWebClient().paginate("conversations.replies", {
+      channel: channel.id,
+      ts: message.ts,
+      oldest,
+      limit: 200,
+    })) {
+      const pageMessages = (((page as any).messages || []) as ArchiveMessage[])
+        // First message in conversations.replies is the thread parent itself.
+        .filter((reply) => reply.ts && reply.ts !== message.ts);
+      merger.addBatch(pageMessages);
+    }
+  } catch (error) {
+    if (isInaccessibleThreadError(error)) {
+      console.warn(
+        `Skipping thread ${message.ts} in ${channel.name || channel.id}: ${slackErrorCode(error)}`,
+      );
+      return { replies: existingReplies, changed: 0, completed: false };
+    }
+    throw error;
+  }
+
+  return {
+    replies: merger.messagesAsc(),
+    changed: merger.changedCount(),
+    completed: true,
+  };
 }
 
 export async function downloadReplies(
   channel: Channel,
   message: ArchiveMessage,
+  options: DownloadMessagesOptions = {},
 ): Promise<Array<Message>> {
-  if (!channel.id || !message.ts) {
-    console.warn("Could not find channel or message id", channel, message);
-    return [];
-  }
+  const result = await downloadRepliesWithStats(channel, message, options);
+  return result.replies;
+}
 
-  if (!message.reply_count) {
-    console.warn("Message has no reply count", message);
-    return [];
-  }
-
-  // Do we already have all replies?
-  if (message.replies && message.replies.length >= message.reply_count) {
-    return message.replies;
-  }
-
-  const replies = message.replies || [];
-  // Oldest is the last entry
-  const oldest = replies.length > 0 ? replies[replies.length - 1].ts : "0";
-  const result = await getWebClient().conversations.replies({
-    channel: channel.id,
-    ts: message.ts,
-    oldest,
-  });
-
-  // First message is the parent
-  return (result.messages || []).slice(1) as Message[];
+export interface DownloadExtrasResult {
+  changedThreads: number;
+  allThreadsCompleted: boolean;
 }
 
 export async function downloadExtras(
   channel: Channel,
   messages: Array<ArchiveMessage>,
   users: Users,
-) {
+  options: DownloadMessagesOptions = {},
+): Promise<DownloadExtrasResult> {
   const spinner = ora(
     `Downloading threads and users for ${channel.name || channel.id}...`,
   ).start();
 
-  // Then, all messages and threads
   let processedThreads = 0;
+  let changedThreads = 0;
+  let allThreadsCompleted = true;
   const totalThreads = messages.filter(isThread).length;
+
   for (const message of messages) {
-    // Download threads
     if (isThread(message)) {
       processedThreads++;
       spinner.text = `Downloading threads (${processedThreads}/${totalThreads}) for ${
         channel.name || channel.id
       }...`;
-      message.replies = await downloadReplies(channel, message);
+      const replyResult = await downloadRepliesWithStats(
+        channel,
+        message,
+        options,
+      );
+      message.replies = replyResult.replies;
+      if (replyResult.changed > 0) {
+        changedThreads++;
+      }
+      if (!replyResult.completed) {
+        allThreadsCompleted = false;
+      }
+
+      for (const reply of message.replies) {
+        if (reply.user) {
+          await downloadUser(reply, users);
+        }
+      }
     }
 
-    // Download users and avatars
     if (message.user) {
       await downloadUser(message, users);
     }
@@ -138,4 +420,6 @@ export async function downloadExtras(
       channel.name || channel.id
     }.`,
   );
+
+  return { changedThreads, allThreadsCompleted };
 }

@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v26.12.09.262] - 2026-12-09
+
+### Added
+- **Automatic one-time full-history backfill per channel**: channels without `backfilledAt` in `data/slack-archive.json` (or when `--backfill` is passed) are swept once from `oldest: 0` even if previously marked `fullyDownloaded`, filling unarchived historical stretches and partial boundary days. Progress is checkpointed to `slack-archive.json` after each channel finishes without transient file or thread errors, so an interrupted backfill resumes from the next channel and subsequent nightly runs revert to fast incremental fetches.
+- **Recovery of `hidden_by_limit` attachments**: merging backfilled message and thread-reply payloads replaces free-plan `mode: "hidden_by_limit"` file stubs with unlocked `url_private` metadata so missing attachments are downloaded and pages re-rendered, while preserving existing thread replies on disk and refusing to overwrite already-archived file URLs back to `hidden_by_limit` after a trial expires.
+
+### Fixed
+- **Dormant or inaccessible channels no longer abort the run**: per-channel `conversations.history` and per-thread `conversations.replies` catch Slack access/not-found errors such as `channel_not_found` (e.g. dormant `USLACKBOT` DMs), logging a warning and keeping archived messages on disk instead of exiting non-zero before HTML, search index, media sync, and site publish can run.
+- **Paginated thread-reply merging**: `downloadReplies` now paginates `conversations.replies` across all pages and merges new replies with existing replies in chronological order instead of truncating at one page or discarding earlier replies on partial fetches.
+
 ## [v26.10.23.261] - 2026-10-23
 
 ### Added

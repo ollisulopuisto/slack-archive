@@ -109,8 +109,15 @@ export type SearchMessage = {
 };
 
 export interface SlackArchiveChannelData {
-  messages: number;
-  fullyDownloaded: boolean;
+  messages?: number;
+  fullyDownloaded?: boolean;
+  /**
+   * ISO timestamp recorded once a full-history sweep (`oldest: 0`) completes
+   * for this channel without transient errors. Channels without it are swept
+   * from `0` once to fill unarchived stretches and replace `hidden_by_limit`
+   * file stubs, then return to incremental fetches on later runs.
+   */
+  backfilledAt?: string;
 }
 
 export interface SlackArchiveData {
