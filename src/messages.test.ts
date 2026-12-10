@@ -25,6 +25,7 @@ import {
   isInaccessibleChannelError,
   mergeFiles,
   mergeMessage,
+  sortBySlackTs,
 } from "./messages.js";
 import { getWebClient } from "./web-client.js";
 
@@ -308,6 +309,54 @@ describe("downloadReplies and downloadExtras", () => {
     expect(backfilled.allThreadsCompleted).toBe(true);
     expect(messages[0].replies?.[0].files?.[0].url_private).toBe(
       "https://files.slack.com/files-pri/T1-F9/unlocked.png",
+    );
+  });
+});
+
+describe("sortBySlackTs", () => {
+  it("matches compareSlackTs ordering exactly, with stability for equal ts", () => {
+    const rand = (() => {
+      let seed = 12345;
+      return () => {
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        return seed / 0x7fffffff;
+      };
+    })();
+    const msgs: ArchiveMessage[] = [];
+    for (let i = 0; i < 2000; i++) {
+      const sec = 1500000000 + Math.floor(rand() * 240000000);
+      const subLen = rand() < 0.1 ? 1 + Math.floor(rand() * 5) : 6;
+      const sub = String(Math.floor(rand() * 1000000)).slice(0, subLen);
+      const ts =
+        rand() < 0.15 && msgs.length > 0
+          ? msgs[Math.floor(rand() * msgs.length)].ts!
+          : `${sec}.${sub}`;
+      msgs.push({ ts, text: `m${i}` } as ArchiveMessage);
+    }
+    msgs.push({ text: "no ts" } as ArchiveMessage);
+    msgs.push({ ts: "0" } as ArchiveMessage);
+
+    for (const order of ["asc", "desc"] as const) {
+      const expected = [...msgs].sort((a, b) =>
+        order === "desc" ? compareSlackTs(b.ts, a.ts) : compareSlackTs(a.ts, b.ts),
+      );
+      const got = sortBySlackTs(msgs, order);
+      expect(got.length).toBe(expected.length);
+      for (let i = 0; i < expected.length; i++) {
+        expect(got[i]).toBe(expected[i]);
+      }
+    }
+  });
+
+  it("falls back to the comparator for >6-digit sub-second fields", () => {
+    const msgs = [
+      { ts: "1700000000.1234567" },
+      { ts: "1700000000.123456" },
+      { ts: "1699999999.9999999" },
+    ] as ArchiveMessage[];
+    const expected = [...msgs].sort((a, b) => compareSlackTs(b.ts, a.ts));
+    expect(sortBySlackTs(msgs, "desc").map((m) => m.ts)).toEqual(
+      expected.map((m) => m.ts),
     );
   });
 });
