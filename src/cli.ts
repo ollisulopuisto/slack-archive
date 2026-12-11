@@ -28,9 +28,9 @@ import {
 } from "./config.js";
 import { useTimezone } from "./timezone.js";
 import {
-  compareSlackTs,
   downloadExtras,
   downloadMessages,
+  sortBySlackTs,
 } from "./messages.js";
 import { downloadFilesForChannel, downloadURL } from "./download-files.js";
 import {
@@ -645,7 +645,7 @@ export async function main() {
       spinner.render();
 
       result = uniqBy(result, "ts");
-      result = result.sort((a, b) => compareSlackTs(b.ts, a.ts));
+      result = sortBySlackTs(result, "desc");
 
       await saveData(() => writeAndMerge(USERS_DATA_PATH, users));
       await saveData(() =>

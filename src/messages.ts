@@ -61,6 +61,54 @@ export function compareSlackTs(a: string = "0", b: string = "0"): number {
   return aSub - bSub;
 }
 
+/**
+ * Integer sort key for a Slack timestamp: `seconds * 1e6 + microseconds`.
+ * Slack sub-second fields have at most 6 digits; padding to that fixed width
+ * makes this exactly equivalent to compareSlackTs while parsing each ts once
+ * instead of once per comparison. Returns undefined when the sub-second field
+ * has more than 6 digits (never produced by Slack), so callers can fall back.
+ */
+function slackTsKey(ts: string = "0"): number | undefined {
+  const dot = ts.indexOf(".");
+  const secStr = dot === -1 ? ts : ts.slice(0, dot);
+  const subStr = dot === -1 ? "" : ts.slice(dot + 1);
+  if (subStr.length > 6) return undefined;
+  const sec = Number.parseInt(secStr, 10) || 0;
+  const sub = Number.parseInt(subStr.padEnd(6, "0"), 10) || 0;
+  return sec * 1e6 + sub;
+}
+
+/**
+ * Sort messages by Slack ts, parsing each timestamp once (O(n) parses total)
+ * instead of once per comparison (O(n log n) parses). Stable and exactly
+ * matches compareSlackTs ordering; timestamps with >6 sub-second digits fall
+ * back to the comparator.
+ */
+export function sortBySlackTs(
+  messages: Array<ArchiveMessage>,
+  order: "asc" | "desc" = "desc",
+): Array<ArchiveMessage> {
+  const keys = new Array<number>(messages.length);
+  for (let i = 0; i < messages.length; i++) {
+    const key = slackTsKey(messages[i]?.ts);
+    if (key === undefined) {
+      const sign = order === "desc" ? -1 : 1;
+      return [...messages].sort((a, b) => sign * compareSlackTs(a.ts, b.ts));
+    }
+    keys[i] = key;
+  }
+  const decorated = messages.map((message, index) => ({
+    key: keys[index],
+    index,
+    message,
+  }));
+  decorated.sort((a, b) => {
+    const diff = order === "desc" ? b.key - a.key : a.key - b.key;
+    return diff !== 0 ? diff : a.index - b.index;
+  });
+  return decorated.map((d) => d.message);
+}
+
 export function hasHiddenFiles(messages?: Array<Message>): boolean {
   if (!messages) return false;
   return messages.some(
@@ -178,14 +226,10 @@ export function createMessageMerger(existing: Array<ArchiveMessage>) {
       return changedTs.size;
     },
     messagesDesc(): Array<ArchiveMessage> {
-      return Array.from(byTs.values()).sort((a, b) =>
-        compareSlackTs(b.ts, a.ts),
-      );
+      return sortBySlackTs(Array.from(byTs.values()), "desc");
     },
     messagesAsc(): Array<ArchiveMessage> {
-      return Array.from(byTs.values()).sort((a, b) =>
-        compareSlackTs(a.ts, b.ts),
-      );
+      return sortBySlackTs(Array.from(byTs.values()), "asc");
     },
   };
 }
