@@ -249,16 +249,14 @@ export function createStats({ customEmoji, bots }: StatsOptions = {}) {
     // middle of the week and makes every weekday chart read wrong.
     const weekday = (when.getDay() + 6) % 7;
 
+    const hour = when.getHours();
     stats.byYear[year] = (stats.byYear[year] || 0) + 1;
     stats.byMonth[month] = (stats.byMonth[month] || 0) + 1;
-    stats.byHour[when.getHours()]++;
+    stats.byHour[hour]++;
     stats.byWeekday[weekday]++;
     stats.files += message.files?.length || 0;
 
-    const day = `${year}-${String(when.getMonth() + 1).padStart(2, "0")}-${String(
-      when.getDate(),
-    ).padStart(2, "0")}`;
-    const hour = when.getHours();
+    const day = `${month}-${String(when.getDate()).padStart(2, "0")}`;
     addToCube(stats.byDayHour, day, hour);
 
     const channelStats = channel.id ? stats.byChannel[channel.id] : null;
@@ -340,7 +338,7 @@ export function createStats({ customEmoji, bots }: StatsOptions = {}) {
     person.files += message.files?.length || 0;
     person.reactionsReceived += received;
     person.byYear[year] = (person.byYear[year] || 0) + 1;
-    person.byHour[when.getHours()]++;
+    person.byHour[hour]++;
     person.byWeekday[weekday]++;
     addToCube(person.byDayHour, day, hour);
 

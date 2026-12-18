@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 
 import { createStats, profileEvents } from "./stats.js";
 
@@ -34,6 +34,20 @@ describe("createStats", () => {
     expect(result.byMonth["2020-05"]).toBe(1);
     expect(result.byHour.reduce((a, b) => a + b, 0)).toBe(1);
     expect(result.byWeekday.reduce((a, b) => a + b, 0)).toBe(1);
+  });
+
+  it("reads the local month and hour once per counted message", () => {
+    const month = vi.spyOn(Date.prototype, "getMonth");
+    const hour = vi.spyOn(Date.prototype, "getHours");
+    let calls: number[];
+    try {
+      statsOf(["C1", "offtopic", [{ ts: FRIDAY, user: "U1" }, { ts: SATURDAY }]]);
+      calls = [month.mock.calls.length, hour.mock.calls.length];
+    } finally {
+      month.mockRestore();
+      hour.mockRestore();
+    }
+    expect(calls).toEqual([2, 2]);
   });
 
   it("counts thread replies as messages too", () => {
