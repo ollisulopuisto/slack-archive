@@ -50,7 +50,7 @@ BOX_KNOWN_HOSTS="${BOX_KNOWN_HOSTS:-}"
 CONCURRENCY="${CONCURRENCY:-$(nproc)}"
 
 LOG="$WORK/ocr.log"
-mkdir -p "$WORK/data" "$WORK/files"
+mkdir -p "$WORK/data"
 
 log() {
   echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOG"
@@ -67,6 +67,9 @@ case "${IMAGE##*:}" in
     ;;
 esac
 
+# Everything started below gets `9>&-`. sshfs goes on in the background, and
+# with the lock in its hands a run killed before it could unmount would leave
+# every later run waiting for one that is not there.
 exec 9> "$WORK/.lock"
 if ! flock -n 9; then
   log "SKIP: a previous run is still going"
@@ -96,11 +99,11 @@ log "START $IMAGE ($CONCURRENCY at once)"
 # The release image has the archiver and no Tesseract. Adding it here, to a
 # copy that stays on this machine, keeps it out of the image the NAS pulls every
 # night and out of the pipeline that builds it. Built once per version.
-if ! podman pull --quiet "$IMAGE" > /dev/null 2>> "$LOG"; then
+if ! podman pull --quiet "$IMAGE" > /dev/null 2>> "$LOG" 9>&-; then
   log "PULL WARN: could not pull $IMAGE, continuing with what is here"
 fi
 
-if ! podman image exists "$OCR_IMAGE"; then
+if ! podman image exists "$OCR_IMAGE" 9>&-; then
   log "BUILD $OCR_IMAGE"
   context="$WORK/build"
   mkdir -p "$context"
@@ -113,19 +116,29 @@ RUN apt-get update \\
   && rm -rf /var/lib/apt/lists/*
 USER node
 DOCKERFILE
-  podman build --quiet -t "$OCR_IMAGE" -f "$context/Dockerfile" "$context" >> "$LOG" 2>&1
+  podman build --quiet -t "$OCR_IMAGE" -f "$context/Dockerfile" "$context" >> "$LOG" 2>&1 9>&-
 fi
 
 # The pictures stay on the storage box and are read through this mount, read
 # only, as the account that was given for it. `reconnect` and the keepalives are
 # for a long run over a link that will drop at some point in it.
+#
+# A mount whose sshfs has died is still in the way: nothing can be read through
+# it or mounted over it until it is let go of.
+state=$(LC_ALL=C stat "$WORK/files" 2>&1 || true)
+if [[ "$state" == *"not connected"* ]]; then
+  log "UNMOUNT: clearing a dead mount at $WORK/files"
+  fusermount3 -uz "$WORK/files" 2> /dev/null || fusermount -uz "$WORK/files"
+fi
+mkdir -p "$WORK/files"
+
 if ! mountpoint -q "$WORK/files"; then
   options="ro,IdentityFile=$BOX_KEY,StrictHostKeyChecking=yes,BatchMode=yes,reconnect,ServerAliveInterval=15,ServerAliveCountMax=3"
   if [ -n "$BOX_KNOWN_HOSTS" ]; then
     options="$options,UserKnownHostsFile=$BOX_KNOWN_HOSTS"
   fi
 
-  sshfs -p "$BOX_PORT" -o "$options" "$BOX:$BOX_PATH" "$WORK/files"
+  sshfs -p "$BOX_PORT" -o "$options" "$BOX:$BOX_PATH" "$WORK/files" 9>&-
   mounted=1
 fi
 
@@ -140,7 +153,7 @@ nice -n 10 podman run --rm \
   -v "$WORK/data:/app/slack-archive/data" \
   -v "$WORK/files:/app/slack-archive/html/files:ro" \
   "$OCR_IMAGE" \
-  node lib/ocr-images.js >> "$LOG" 2>&1 || status=$?
+  node lib/ocr-images.js >> "$LOG" 2>&1 9>&- || status=$?
 
 if [ "$status" -eq 0 ]; then
   log "OK: $(wc -l < "$WORK/data/ocr.jsonl" 2> /dev/null | tr -d ' ' || echo 0) readings"

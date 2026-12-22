@@ -249,6 +249,25 @@ describe("readPending", () => {
     expect(result.skipped).toBe(1);
   });
 
+  it("does not lose the first new reading after a line cut short", async () => {
+    // A killed run leaves half a line and no newline. Written straight after
+    // it, the next reading becomes part of that line and is thrown away too.
+    const cachePath = path.join(dir, "ocr.jsonl");
+    await fs.writeFile(cachePath, '{"id":"F1","text":"a"}\n{"id":"F2","te');
+
+    await readPending([candidate("F3"), candidate("F4")], {
+      cache: await loadOcrCache(cachePath),
+      cachePath,
+      reader: async () => "teksti",
+    });
+
+    expect([...(await loadOcrCache(cachePath)).keys()]).toEqual([
+      "F1",
+      "F3",
+      "F4",
+    ]);
+  });
+
   describe("with several pictures read at once", () => {
     const many = (count: number) =>
       Array.from({ length: count }, (_, i) => candidate(`F${i}`));
