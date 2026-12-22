@@ -285,6 +285,46 @@ describe("vps-ocr.sh", () => {
     );
   });
 
+  it("does not hand its lock to anything it starts", () => {
+    // sshfs goes on in the background. If it holds the lock too, a run that is
+    // killed before it can unmount blocks every run after it.
+    config();
+    ordinaryMachine();
+    const leak = `[ -e /proc/$$/fd/9 ] && echo "LEAKED LOCK" >> '${calls}'`;
+    standIn("sshfs", `${leak}\nexit 0`);
+    standIn(
+      "podman",
+      `${leak}\n[ "$1 $2" = "image exists" ] && exit 1\nexit 0`,
+    );
+
+    const result = run();
+
+    expect(result.status).toBe(0);
+    expect(result.calls.some((call) => call.startsWith("podman run"))).toBe(
+      true,
+    );
+    expect(result.calls).not.toContain("LEAKED LOCK");
+  });
+
+  it("clears away a dead mount an earlier run left behind", () => {
+    config();
+    ordinaryMachine();
+    standIn(
+      "stat",
+      `echo "stat: cannot statx: Transport endpoint is not connected" >&2; exit 1`,
+    );
+
+    const result = run();
+    const cleared = result.calls.findIndex((call) =>
+      call.startsWith("fusermount3 -uz"),
+    );
+    const mounted = result.calls.findIndex((call) => call.startsWith("sshfs"));
+
+    expect(result.status).toBe(0);
+    expect(cleared).toBeGreaterThan(-1);
+    expect(cleared).toBeLessThan(mounted);
+  });
+
   it("names no host and no volume of its own", () => {
     expect(source).not.toMatch(/oracle|hetzner|your-storagebox|\/volume\d/i);
   });

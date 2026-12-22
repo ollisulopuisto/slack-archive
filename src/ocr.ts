@@ -160,6 +160,20 @@ export async function appendOcrRecord(
   await fs.appendFile(cachePath, `${JSON.stringify(record)}\n`, "utf8");
 }
 
+/**
+ * End a last line that a killed run cut short, so that the next reading starts
+ * on a line of its own instead of being lost along with it.
+ */
+async function endLastLine(cachePath: string): Promise<void> {
+  if (!(await fs.pathExists(cachePath))) return;
+
+  const contents = await fs.readFile(cachePath);
+
+  if (contents.length > 0 && contents[contents.length - 1] !== 0x0a) {
+    await fs.appendFile(cachePath, "\n", "utf8");
+  }
+}
+
 export interface OcrCandidate {
   id: string;
   /** Where the file is on disk. */
@@ -207,6 +221,8 @@ export async function readPending(
   ]
     ? source[Symbol.asyncIterator]!()
     : source[Symbol.iterator]!();
+
+  await endLastLine(options.cachePath);
 
   // Each write waits for the one before it. A failed write rejects only the
   // reading that asked for it, and the chain carries on.

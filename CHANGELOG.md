@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v26.12.22.263] - 2026-12-22
+
+### Fixed
+- **A killed OCR run cost the next one a reading**: the half line it left in `ocr.jsonl` had no newline, so the first new reading was written onto the end of it and thrown away with it. The line is now ended before anything is added.
+- **A killed `vps-ocr.sh` could block every run after it**: `sshfs` inherited the lock and kept it for as long as the mount lived, so later runs logged "a previous run is still going" and stopped. Nothing the script starts holds the lock now.
+- **A dead mount stopped `vps-ocr.sh` before it logged anything**: a mount whose `sshfs` has died is now cleared and made again.
+
+The script is copied to the machine by hand, so the last two take effect once it is copied again.
+
 ## [v26.12.09.262] - 2026-12-09
 
 ### Added
