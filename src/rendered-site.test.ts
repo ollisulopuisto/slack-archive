@@ -163,9 +163,11 @@ describe("the rendered site", () => {
   });
 
   it("puts something in every placeholder of the search page it needs", () => {
-    const left = [...pages["search.html"].matchAll(/<!-- ([\w-]+) -->/g)].map(
-      (match) => match[1],
-    );
+    // Every comment left, not only the ones that look like a placeholder.
+    const left = pages["search.html"]
+      .split("<!--")
+      .slice(1)
+      .map((rest) => rest.slice(0, rest.indexOf("-->")).trim());
 
     // Only what the JavaScript index would fill: this site was built without.
     expect(left.sort()).toEqual(["minisearch", "search-data"]);
