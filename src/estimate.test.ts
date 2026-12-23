@@ -87,6 +87,43 @@ describe("estimateMissingByMonth()", () => {
     expect(estimate["2021-07"].estimate).toBeLessThan(150);
   });
 
+  it("climbs evenly from the month before a gap to the month after it", () => {
+    const estimate = estimateMissingByMonth(
+      { "2021-01": 100, "2021-05": 500 },
+      [{ from: "2021-02-01", to: "2021-04-30", days: 89 }],
+    );
+
+    expect(
+      Object.fromEntries(
+        Object.entries(estimate).map(([month, e]) => [month, e.estimate]),
+      ),
+    ).toEqual({ "2021-02": 200, "2021-03": 300, "2021-04": 400 });
+  });
+
+  it("does not take what is left of a month for its normal size", () => {
+    // Three days of February were archived. Its level is January's and
+    // March's, not the ten messages those three days hold.
+    const estimate = estimateMissingByMonth(
+      { "2021-01": 100, "2021-02": 10, "2021-03": 100 },
+      [{ from: "2021-02-04", to: "2021-02-28", days: 25 }],
+    );
+
+    expect(estimate["2021-02"].estimate).toBe(Math.round((100 * 25) / 28));
+  });
+
+  it("claims no range from a single year, which cannot disagree with itself", () => {
+    const estimate = estimateMissingByMonth(
+      { ...year(2020, seasonal), "2021-08": 90 },
+      [{ from: "2021-07-01", to: "2021-07-31", days: 31 }],
+    );
+
+    expect(estimate["2021-07"]).toMatchObject({
+      estimate: 30,
+      low: 30,
+      high: 30,
+    });
+  });
+
   it("says nothing when there is nothing to reason from", () => {
     expect(
       estimateMissingByMonth({}, [

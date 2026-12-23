@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v26.12.23.264] - 2026-12-23
+
+### Changed
+- **The tests run what ships instead of reading its source**: a small archive is rendered with the real command line and checked as a site, searched in a real browser over HTTP, and published through the real `publish.sh`; `nas-archive.sh` is run from start to finish against stand-ins. They replace tests that looked for a line of code and passed whether or not it was ever reached.
+- **The browser tests start wherever there is a Chromium**, not only the exact version CI installs, and fail rather than skip when there is none. `lib/` is compiled before the tests when it is older than `src/`.
+- `nas-archive.sh` takes `DOCKER` from the environment, as `prune-images.sh` does. Nothing changes when it is not set.
+
 ## [v26.12.22.263] - 2026-12-22
 
 ### Fixed

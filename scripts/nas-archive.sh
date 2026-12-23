@@ -157,7 +157,8 @@ fi
 
 CONTAINER_NAME=$(printf '%s' "slack-archive-$WORKSPACE" | tr -c 'a-zA-Z0-9_.-' '_')
 
-DOCKER=$(find_docker) || { log "FAIL: docker not found"; exit 1; }
+# DOCKER overrides the search, as it does in prune-images.sh: the tests use it.
+DOCKER="${DOCKER:-$(find_docker)}" || { log "FAIL: docker not found"; exit 1; }
 
 GROUP_ADD_ARGS=""
 if [ -n "$GROUP_ADD" ]; then
