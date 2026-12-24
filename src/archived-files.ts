@@ -88,6 +88,21 @@ export function externalFileUrl(file: ArchivedFile): string | undefined {
   return rawUrl;
 }
 
+/**
+ * Whether a browser would run what is in this file if it opened it.
+ *
+ * Attachments are served from the archive's own address, so a web page or an
+ * SVG somebody once shared runs as the archive when it is opened there. The
+ * pages have such a file saved instead.
+ */
+export function canRunScript(file: ArchivedFile): boolean {
+  return (
+    /^\.(html?|xht(ml)?|shtml|mht(ml)?|svgz?|xml|xslt?)$/i.test(
+      path.extname(archivedFileName(file) || ""),
+    ) || /html|svg|xml$/i.test(file.mimetype || "")
+  );
+}
+
 /** The thumbnail the downloader writes beside a PDF. */
 export function archivedThumbName(file: ArchivedFile): string | undefined {
   return file?.id ? `${file.id}.png` : undefined;

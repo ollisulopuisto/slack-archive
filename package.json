@@ -1,6 +1,6 @@
 {
   "name": "slack-archive",
-  "version": "26.12.23+264",
+  "version": "26.12.24+265",
   "description": "Create static HTML archives for your Slack workspaces",
   "scripts": {
     "prettier": "npx prettier --write src/*",
@@ -8,7 +8,7 @@
     "html": "ts-node src/create-html.tsx",
     "build-db": "npm run compile && node lib/build-db.js",
     "ocr": "npm run compile && node lib/ocr-images.js",
-    "test": "vitest run",
+    "test": "vitest run && node --test scripts/*.test.mjs",
     "smoke": "node --input-type=module -e \"import('./lib/search-db.js').then(({ openSearchDatabase }) => { openSearchDatabase(':memory:').close(); console.log('lib/ loads under node'); }).catch((error) => { console.error(error); process.exit(1); })\"",
     "compile": "tsc",
     "watch": "tsc -w",

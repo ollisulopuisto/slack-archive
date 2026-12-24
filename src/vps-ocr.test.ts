@@ -119,6 +119,9 @@ describe("vps-ocr.sh", () => {
 
     // The run: the OCR image, as the mount's owner, with the pictures read only.
     expect(podmanRun).toContain("--userns=keep-id");
+    // It decodes pictures strangers can send. It gets no network to talk to.
+    expect(podmanRun).toContain("--network=none");
+    expect(podmanRun).toContain("--cap-drop=all");
     expect(podmanRun).toContain("OCR_CONCURRENCY=2");
     expect(podmanRun).toContain(
       `${path.join(work, "data")}:/app/slack-archive/data`,

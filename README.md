@@ -401,6 +401,19 @@ somewhere else entirely. Excluding at build time rather than
 at query time means the index cannot answer, rather than merely choosing not
 to.
 
+### Headers for the attachments
+
+Attachments are whatever people shared, served from the archive's own address.
+The pages have a web page or an SVG saved rather than opened, but anyone can
+type its address, so the web server should refuse to run it as well. For Caddy:
+
+```
+header /html/files/* {
+    Content-Security-Policy "sandbox; default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'"
+    X-Content-Type-Options nosniff
+}
+```
+
 ## Getting a token
 
 In order to download messages from private channels and direct messages, we will need a "user

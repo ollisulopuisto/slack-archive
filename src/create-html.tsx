@@ -78,6 +78,7 @@ import {
 } from "./render-context.js";
 import {
   archivedFileName,
+  canRunScript,
   archivedThumbName,
   externalFileUrl,
 } from "./archived-files.js";
@@ -234,10 +235,17 @@ const Files: React.FunctionComponent<FilesProps> = (props) => {
     // which disagrees with it for 988 files here.
     let src = `${FILES_BASE_URL}files/${channelId}/${name}`;
     let href = src;
+    const download = canRunScript(file) || undefined;
 
     if (file.mimetype?.startsWith("image")) {
       return (
-        <a key={file.id} href={href} target="_blank" rel="noopener noreferrer">
+        <a
+          key={file.id}
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          download={download}
+        >
           <img className="file" src={src} alt={name} />
         </a>
       );
@@ -255,14 +263,26 @@ const Files: React.FunctionComponent<FilesProps> = (props) => {
       src = `${FILES_BASE_URL}files/${channelId}/${archivedThumbName(file)}`;
 
       return (
-        <a key={file.id} href={href} target="_blank" rel="noopener noreferrer">
+        <a
+          key={file.id}
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          download={download}
+        >
           <img className="file" src={src} alt={name} />
         </a>
       );
     }
 
     return (
-      <a key={file.id} href={href} target="_blank" rel="noopener noreferrer">
+      <a
+        key={file.id}
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        download={download}
+      >
         {file.name}
       </a>
     );

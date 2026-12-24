@@ -45,7 +45,13 @@ export function shouldSendSlackToken(url: string): boolean {
   let host: string;
 
   try {
-    host = new URL(url).hostname.toLowerCase();
+    const parsed = new URL(url);
+
+    // Not over plain http, which a redirect can ask for: everybody between
+    // here and Slack would read it.
+    if (parsed.protocol !== "https:") return false;
+
+    host = parsed.hostname.toLowerCase();
   } catch {
     return false;
   }

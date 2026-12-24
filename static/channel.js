@@ -87,9 +87,16 @@
     }
   }
 
-  function anyPending() {
-    for (var i in pending) return true;
-    return false;
+  // Say so at the end that is being loaded, and only there.
+  function showLoading() {
+    var older = false;
+    var newer = false;
+    for (var i in pending) {
+      if (minLoaded === Infinity || Number(i) > maxLoaded) older = true;
+      else newer = true;
+    }
+    olderSentinel.classList.toggle("chunk-loading", older);
+    newerSentinel.classList.toggle("chunk-loading", newer);
   }
 
   function chunkElement(data) {
@@ -130,11 +137,14 @@
       return;
     }
 
-    if (!pending[i]) pending[i] = [];
-    if (done) pending[i].push(done);
-    if (pending[i].length > 1) return; // someone else is already fetching it
+    if (pending[i]) {
+      // Already on its way. Fetched again it would be on the page twice.
+      if (done) pending[i].push(done);
+      return;
+    }
+    pending[i] = done ? [done] : [];
 
-    list.classList.add("chunk-loading");
+    showLoading();
 
     fetch(channelId + "/chunk-" + i + ".json")
       .then(function (response) {
@@ -155,14 +165,16 @@
         else list.insertBefore(el, newerSentinel);
 
         refreshGutters();
-        list.classList.toggle("chunk-loading", anyPending());
+        showLoading();
 
         for (var d = 0; d < dones.length; d++) dones[d](true);
+
+        loadWithinReach();
       })
       .catch(function () {
         var dones = pending[i];
         delete pending[i];
-        list.classList.toggle("chunk-loading", anyPending());
+        showLoading();
 
         // One broken file should not sink the conversation already on screen:
         // stop loading in that direction and say so, unless nothing loaded at
@@ -186,6 +198,24 @@
       });
   }
 
+  // How far ahead of the reader the channel is loaded.
+  var REACH = 3000;
+
+  // The observer speaks up when an edge COMES into reach. After a short chunk
+  // the edge is still in reach, nothing has changed for it to report, and the
+  // rest of the channel would never be asked for.
+  function loadWithinReach() {
+    if (!brokenOlder && olderSentinel.getBoundingClientRect().bottom > -REACH) {
+      loadChunk(maxLoaded + 1);
+    }
+    if (
+      !brokenNewer &&
+      newerSentinel.getBoundingClientRect().top < window.innerHeight + REACH
+    ) {
+      loadChunk(minLoaded - 1);
+    }
+  }
+
   var observer = new IntersectionObserver(
     function (entries) {
       for (var e = 0; e < entries.length; e++) {
@@ -198,7 +228,7 @@
         }
       }
     },
-    { rootMargin: "3000px 0px" },
+    { rootMargin: REACH + "px 0px" },
   );
   observer.observe(olderSentinel);
   observer.observe(newerSentinel);

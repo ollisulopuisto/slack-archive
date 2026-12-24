@@ -83,6 +83,19 @@ describe("the rendered site", () => {
     expect(pages["html/C1-1.html"]).toContain('href="files/C1/F1.png"');
   });
 
+  it("has the browser save an attachment that could run script, not open it", () => {
+    // Attachments are served from the archive's own address. A web page or an
+    // SVG opened there runs as the archive.
+    const link = (file: string) =>
+      new RegExp(`<a[^>]*href="files/C1/${file}"[^>]*>`).exec(
+        pages["html/C1-1.html"],
+      )?.[0];
+
+    expect(link("F2.html")).toMatch(/\sdownload\b/);
+    expect(link("F3.svg")).toMatch(/\sdownload\b/);
+    expect(link("F1.png")).not.toMatch(/\sdownload\b/);
+  });
+
   it("does not let a message's text become markup", () => {
     const withMessage = Object.entries(pages).filter(([, html]) =>
       html.includes("kissa katolla"),
