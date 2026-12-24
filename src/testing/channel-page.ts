@@ -77,6 +77,8 @@ export async function openChannel(
   options: {
     hash?: string;
     broken?: Array<number>;
+    /** Milliseconds before each chunk after the first is answered. */
+    delay?: number;
     viewport?: { width: number; height: number };
   } = {},
 ): Promise<OpenChannel> {
@@ -85,13 +87,16 @@ export async function openChannel(
   });
   const requested: Array<number> = [];
 
-  await tab.route("http://archive.test/**", (route) => {
+  await tab.route("http://archive.test/**", async (route) => {
     const { pathname } = new URL(route.request().url());
     const chunk = /^\/C1\/chunk-(\d+)\.json$/.exec(pathname);
 
     if (chunk) {
       const i = Number(chunk[1]);
       requested.push(i);
+      if (options.delay && requested.length > 1) {
+        await new Promise((resolve) => setTimeout(resolve, options.delay));
+      }
 
       return options.broken?.includes(i) || !chunks[i]
         ? route.fulfill({ status: 500, body: "broken" })

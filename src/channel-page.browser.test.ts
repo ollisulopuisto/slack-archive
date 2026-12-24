@@ -138,6 +138,85 @@ describe("opening a link to a message", () => {
   );
 });
 
+describe("while older messages are on their way", () => {
+  /** Chunks too short to fill the distance the page reads ahead. */
+  const SHORT = [
+    chunkOf(60, 80),
+    chunkOf(40, 60),
+    chunkOf(20, 40),
+    chunkOf(0, 20),
+  ];
+
+  it.concurrent(
+    "keeps asking until there is enough, without being scrolled",
+    async () => {
+      // The edge of a short chunk is in range from the start and stays there,
+      // so nothing "comes into view" to ask for the next one.
+      const { tab } = await openChannel(browser, SHORT);
+
+      await tab.waitForFunction(
+        () => document.querySelectorAll(".message-gutter").length === 80,
+        undefined,
+        { timeout: 5000 },
+      );
+      await tab.close();
+    },
+  );
+
+  it.concurrent(
+    "does not move what is being read, not even by a loading note",
+    async () => {
+      const { tab } = await openChannel(browser, SHORT, { delay: 200 });
+      await tab.waitForSelector(`[id="${tsAt(79)}"]`);
+
+      // Every frame, from the first chunk until the last one is in.
+      const seen = await tab.evaluate(async (newest) => {
+        const at = () =>
+          Math.round(
+            document.getElementById(newest)!.getBoundingClientRect().bottom,
+          );
+        const frame = () => new Promise(requestAnimationFrame);
+        const positions = new Set<number>();
+        const started = performance.now();
+        await frame();
+
+        while (
+          document.querySelectorAll(".message-gutter").length < 80 &&
+          performance.now() - started < 5000
+        ) {
+          positions.add(at());
+          await frame();
+        }
+        await frame();
+        positions.add(at());
+
+        return {
+          count: document.querySelectorAll(".message-gutter").length,
+          spread: Math.max(...positions) - Math.min(...positions),
+        };
+      }, tsAt(79));
+
+      expect(seen.count).toBe(80);
+      expect(seen.spread).toBeLessThan(3);
+      await tab.close();
+    },
+  );
+
+  it.concurrent("says it is loading at the end that is", async () => {
+    const { tab } = await openChannel(browser, SHORT, { delay: 1500 });
+    await tab.waitForSelector(".chunk-sentinel.chunk-loading");
+
+    expect(
+      await tab.evaluate(() =>
+        [...document.querySelectorAll(".chunk-sentinel")].map((el) =>
+          el.classList.contains("chunk-loading"),
+        ),
+      ),
+    ).toEqual([true, false]);
+    await tab.close();
+  });
+});
+
 describe("scrolling", () => {
   it.concurrent(
     "loads older and newer messages until the channel is whole, in order",

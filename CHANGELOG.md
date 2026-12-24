@@ -12,6 +12,9 @@ All notable changes to this project will be documented in this file.
 - `axios` 1.22.0 and `semver` 7.8.6, for their published advisories. Every action in the pipeline is pinned to a commit, and jobs get read-only access unless they ask for more.
 
 ### Fixed
+- **A channel whose newest chunk is short stopped loading older messages**: the next chunk was asked for only when the edge came into reach, and after a short chunk it had never left. It keeps asking until there is enough.
+- **The "Loading…" note moved the message being read**, by its own height, twice for every chunk, and showed at both ends. It has its place now, and shows at the end that is loading.
+- **A chunk asked for twice while on its way was added twice.**
 - `npm test` also runs the lockfile test in `scripts/`, which nothing ran.
 
 ## [v26.12.23.264] - 2026-12-23

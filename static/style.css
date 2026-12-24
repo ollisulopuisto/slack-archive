@@ -248,11 +248,13 @@ video {
 
 /* The two edges of the loaded range. When one comes into view the next chunk
    is fetched; while it is being fetched, the edge says so. */
+/* Always as tall as the note inside it: a note that takes up room only while
+   it shows moves the message somebody is reading, twice per chunk. */
 .chunk-sentinel {
-  height: 1px;
+  height: 2.5rem;
 }
 
-#channel-messages.chunk-loading .chunk-sentinel::before {
+.chunk-sentinel.chunk-loading::before {
   content: "Loading…";
   display: block;
   padding: 0.5rem 0;
