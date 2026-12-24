@@ -20,4 +20,12 @@ if (tz !== -1 && process.argv[tz + 1]) {
   process.env.TZ = zone;
 }
 
-import("../lib/cli.js");
+// `mcp` and `search` read a finished archive. Everything else makes one.
+const readers = { mcp: "../lib/mcp.js", search: "../lib/search-cli.js" };
+const command = process.argv[2];
+
+if (Object.hasOwn(readers, command)) {
+  import(readers[command]).then(({ main }) => main(process.argv.slice(3)));
+} else {
+  import("../lib/cli.js");
+}

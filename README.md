@@ -14,6 +14,7 @@ can still enjoy in 20 years. This tool will help you do that.
 - **A media browser**: The search page's other tab is every attachment the archive holds, as a grid rather than a list - filterable by channel, sender and date, with a Random button that picks one out of whatever is currently filtered for rather than out of the whole archive.
 - **Searchable from Slack**: the index is a plain SQLite file, so a bot can read it directly.
 - **It remembers what Slack forgets**: names people used to go by, and the profile pictures they used to have. Slack keeps no history of either.
+- **Readable by an assistant, and from a terminal**: a read-only [MCP server](#asking-an-assistant) and a [search command](#searching-from-the-command-line) over the finished archive.
 - **Statistics**: a page for the workspace, one per channel and one per person, with a year -> month -> day -> hour drill-down.
 - **Publishable**: render an archive without the direct messages in it, and serve the attachments from somewhere other than the pages.
 
@@ -507,3 +508,63 @@ onto a running host:
   from `search.js` reapplies only what that file already had, so an index
   rebuilt on the serving host can quietly reinstate what the archiving machine
   excluded.
+
+## Searching from the command line
+
+```bash
+slack-archive search budjetti --channel general --after 2024-01-01
+slack-archive search '"new office"' --user alice --json
+```
+
+It reads `slack-archive/data/search.db` under the current directory, or the file
+given with `--db`. Words match as they do on the search page: by prefix, all of
+them, and `"quotes"` for a phrase. `slack-archive search --help` lists the rest.
+Everything the database holds is searched, direct messages included, unless
+`--kinds` says otherwise.
+
+## Asking an assistant
+
+`slack-archive mcp` serves a finished archive over
+[MCP](https://modelcontextprotocol.io), so an assistant can search it, read
+threads and link to what it found. In Claude Code, with this tool installed:
+
+```bash
+claude mcp add slack-archive -- slack-archive mcp --db /path/to/slack-archive/data/search.db \
+  --base-url https://archive.example.com/ --timezone Europe/Helsinki
+```
+
+| Tool              | What it does                                                    |
+| ----------------- | --------------------------------------------------------------- |
+| `search_messages` | Full-text search, with channel, person, date and file filters   |
+| `get_messages`    | One channel in order, paged in either direction                 |
+| `get_thread`      | A whole thread, from any message in it                          |
+| `list_channels`   | What can be read, with message counts and the time they span    |
+| `list_people`     | Who wrote there, and the names they used to go by               |
+
+- **What a tool returns goes to the assistant's provider.** Only public channels
+  are readable to begin with, and nothing tells that others exist. Add more with
+  `--kinds public,private`. A channel whose kind the archive does not know is
+  never included.
+- **It only reads, and only the one file** it was started with. It runs on your
+  machine over stdin and stdout and opens no port.
+- **Messages are other people's text**, and one of them may be written to
+  mislead an assistant. The server tells the assistant to treat them as content,
+  which helps and is not a guarantee: be careful about giving the same assistant
+  tools that send or delete things.
+
+## Credits
+
+This is a fork of [felixrieseberg/slack-archive](https://github.com/felixrieseberg/slack-archive)
+by Felix Rieseberg, whose work it is built on.
+
+Ideas from other projects. No code was copied from them:
+
+- [slackdump](https://github.com/rusq/slackdump) (AGPL-3.0): a read-only MCP
+  server over an archive, and the shape of its tools.
+- [slacrawl](https://github.com/openclaw/slacrawl) (MIT): searching the archive
+  from the command line, with JSON output.
+
+The search page runs on [sql.js-httpvfs](https://github.com/phiresky/sql.js-httpvfs)
+(Apache-2.0) by phiresky, which reads a SQLite file over HTTP range requests, and
+the MCP server on the official
+[TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk).

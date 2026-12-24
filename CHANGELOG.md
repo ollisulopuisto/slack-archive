@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v26.12.24.266] - 2026-12-24
+
+### Added
+- **`slack-archive mcp`: an assistant can search and read the archive** over MCP. Read only, public channels only unless `--kinds` adds others, and nothing tells the assistant that others exist. The idea is from [slackdump](https://github.com/rusq/slackdump).
+- **`slack-archive search`: the search page's search from a terminal**, as text or as JSON. The idea is from [slacrawl](https://github.com/openclaw/slacrawl).
+- Credits in the README, for the project this is a fork of and those it borrows ideas from.
+
 ## [v26.12.24.265] - 2026-12-24
 
 ### Security
