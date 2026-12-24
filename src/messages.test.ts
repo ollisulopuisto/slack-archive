@@ -84,6 +84,16 @@ describe("mergeFiles and mergeMessage", () => {
     ]);
   });
 
+  it("takes Slack's newer word for a file that was never hidden", () => {
+    const { files, upgradedHidden } = mergeFiles(
+      [{ id: "F1", title: "vanha", url_private: "https://files.slack.com/a" }],
+      [{ id: "F1", title: "uusi", url_private: "https://files.slack.com/a" }],
+    );
+
+    expect(files![0].title).toBe("uusi");
+    expect(upgradedHidden).toBe(false);
+  });
+
   it("never downgrades an archived file URL back to hidden_by_limit after a trial expires", () => {
     const oldFiles = [
       {

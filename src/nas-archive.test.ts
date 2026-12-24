@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { execFileSync } from "child_process";
+import { execFileSync, spawnSync } from "child_process";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -22,50 +22,171 @@ describe("nas-archive.sh in this repository", () => {
     expect(script).not.toContain("mörttinen");
     expect(script).not.toContain("79.76");
   });
+});
 
-  it("reads the token from outside the archive tree", () => {
-    // /volume2 is an SMB share. The Slack token used to live next to the
-    // messages there, while the SSH key was kept under /root for exactly that
-    // reason. The token is the more valuable secret.
-    expect(script).toMatch(/SLACK_TOKEN_FILE|\/run\/secrets\/slack-token/);
-    expect(script).not.toMatch(/ARCHIVE\/\.token/);
+// The whole script, start to finish, against stand-ins for docker, rsync and
+// curl that record how they were called.
+describe("a run of nas-archive.sh", () => {
+  let dir: string;
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "slack-archive-run-"));
+    const archive = path.join(dir, "work/slack-archive");
+
+    for (const sub of ["bin", "tokens", "publish", "logs"]) {
+      fs.mkdirSync(path.join(dir, sub));
+    }
+    fs.mkdirSync(path.join(archive, "data"), { recursive: true });
+    fs.mkdirSync(path.join(archive, "html/files"), { recursive: true });
+    for (const file of [
+      "tokens/work",
+      "key",
+      "publish/publish-key",
+      "publish/known_hosts",
+      "work/slack-archive/data/search.db",
+      "work/slack-archive/data/search.js",
+      "work/slack-archive/data/channels.json",
+    ]) {
+      fs.writeFileSync(path.join(dir, file), "x");
+    }
   });
 
-  it("includes incremental media sync to remote storage box", () => {
-    expect(script).toContain("sync_media");
-    expect(script).toContain("MEDIA_KEY");
-    expect(script).toContain("MEDIA_DEST");
-  });
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-  it("forces readable permissions on uploaded media", () => {
-    // Without -p/--chmod, rsync leaves a new file's mode up to the receiving
-    // side's umask. Interactively that was 0775; over the cron-launched
-    // nightly run against the Hetzner storage box it came out 0000 - every
-    // attachment archived since incremental sync went live was uploaded
-    // unreadable, a 404 on the public proxy indistinguishable from a file
-    // that was never downloaded at all.
-    const syncMedia = script.slice(
-      script.indexOf("sync_media() {"),
-      script.indexOf("\n}", script.indexOf("sync_media() {")),
+  function standIn(name: string, body = "") {
+    const file = path.join(dir, "bin", name);
+    fs.writeFileSync(
+      file,
+      `#!/bin/sh\necho "${name} $*" >> '${dir}/calls'\n${body}\n`,
+    );
+    fs.chmodSync(file, 0o755);
+  }
+
+  function runScript(options: { archiveExit?: number; log?: string } = {}) {
+    const key = path.join(dir, "key");
+    const conf = path.join(dir, "nas.conf");
+    fs.writeFileSync(
+      conf,
+      `ROOT="${dir}"
+IMAGE="example.invalid/slack-archive:1"
+RUN_AS="1000:1000"
+TIMEZONE="Europe/Helsinki"
+TOKEN_DIR="${dir}/tokens"
+HEARTBEAT_URL_FILE="${dir}/none"
+SYNC_KEY="${key}"
+SYNC_HOST="bot@example.invalid"
+MEDIA_KEY="${key}"
+MEDIA_DEST="box@example.invalid:./"
+PUBLISH_DIR="${dir}/publish"
+SITE="web@example.invalid:/var/www"
+OCR_HOST="ocr@example.invalid"
+OCR_KEY="${key}"
+`,
+    );
+    if (options.log)
+      fs.writeFileSync(path.join(dir, "logs/work.log"), options.log);
+    standIn("rsync");
+    standIn(
+      "docker",
+      `case "$*" in *bin/slack-archive.js*) exit ${options.archiveExit ?? 0};; esac`,
     );
 
-    expect(syncMedia).toContain("--chmod=");
-    expect(syncMedia).toMatch(/\+rX|a\+r/);
-  });
-
-  it("trims the log on every exit, not only a successful run", () => {
-    // The trim used to be the script's last line, reached only when the
-    // docker run succeeded. A run that kept failing (e.g. dockerd down)
-    // exited earlier via `exit "$status"` and skipped it, so the log grew
-    // without bound across every failed run - 39MB and counting in
-    // production before this was caught.
-    const onExit = script.slice(
-      script.indexOf("on_exit() {"),
-      script.indexOf("\n}", script.indexOf("on_exit() {")),
+    const result = spawnSync(
+      "sh",
+      [path.join(here, "../scripts/nas-archive.sh"), "work"],
+      {
+        encoding: "utf8",
+        env: {
+          PATH: `${dir}/bin:/usr/bin:/bin`,
+          NAS_ARCHIVE_CONF: conf,
+          DOCKER: `${dir}/bin/docker`,
+        },
+      },
     );
 
-    expect(onExit).toMatch(/tail -n 5000/);
-    expect((script.match(/tail -n 5000/g) || []).length).toBe(1);
+    return {
+      status: result.status,
+      calls: fs
+        .readFileSync(path.join(dir, "calls"), "utf8")
+        .split("\n")
+        .filter(Boolean),
+      log: fs.readFileSync(path.join(dir, "logs/work.log"), "utf8"),
+    };
+  }
+
+  const position = (calls: Array<string>, ...parts: Array<string>) =>
+    calls.findIndex((call) => parts.every((part) => call.includes(part)));
+
+  it("fetches readings, archives, syncs, and publishes, in that order", () => {
+    const { status, calls, log } = runScript();
+    const order = [
+      position(calls, "docker pull"),
+      position(calls, "rsync", "ocr@example.invalid", "ocr.jsonl"),
+      position(calls, "docker run", "bin/slack-archive.js"),
+      position(calls, "rsync", "search.db", "bot@example.invalid:"),
+      position(calls, "rsync", "html/files/", "box@example.invalid:./"),
+      position(calls, "rsync", "--files-from=", "ocr@example.invalid"),
+      position(calls, "docker run", "scripts/publish.sh"),
+    ];
+
+    expect(status).toBe(0);
+    expect(order).not.toContain(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(log).toContain("PUBLISH OK");
+  });
+
+  it("hands the token over as a read-only file from outside the archive", () => {
+    // The archive tree is often on a share. The token used to live in it.
+    const { calls } = runScript();
+    const archive = calls[position(calls, "bin/slack-archive.js")];
+
+    expect(archive).toContain(
+      `-v ${dir}/tokens/work:/run/secrets/slack-token:ro`,
+    );
+    expect(archive).toContain("SLACK_TOKEN_FILE=/run/secrets/slack-token");
+  });
+
+  it("keeps direct messages out of both indexes, and private channels off the site", () => {
+    const { calls } = runScript();
+
+    expect(calls[position(calls, "bin/slack-archive.js")]).toContain(
+      "--search-exclude-kinds im,mpim",
+    );
+    // publish.sh leaves out private channels unless told otherwise, and mounts
+    // the archive where it cannot write to it.
+    const publish = calls[position(calls, "scripts/publish.sh")];
+    expect(publish).not.toContain("--exclude-kinds");
+    expect(publish).toContain(`${dir}/work/slack-archive:/archive:ro`);
+  });
+
+  it("uploads pictures readable, whatever the umask it was started with", () => {
+    // Started from cron the same rsync left every new file at 0000, which is a
+    // 404 on the public proxy.
+    const { calls } = runScript();
+
+    expect(calls[position(calls, "box@example.invalid:./")]).toMatch(
+      /--chmod=\S*F\S*a\+r/,
+    );
+  });
+
+  it("publishes nothing when the archive run fails, and says so", () => {
+    const { status, calls, log } = runScript({ archiveExit: 7 });
+
+    expect(status).toBe(7);
+    expect(log).toContain("FAIL: exit 7");
+    expect(position(calls, "scripts/publish.sh")).toBe(-1);
+    expect(position(calls, "bot@example.invalid")).toBe(-1);
+  });
+
+  it("trims the log on a failed run too", () => {
+    // It used to be trimmed only after a success, and grew without bound
+    // through a week of failures.
+    const old = "old line\n".repeat(9000);
+
+    for (const archiveExit of [0, 7]) {
+      const { log } = runScript({ archiveExit, log: old });
+      expect(log.trimEnd().split("\n")).toHaveLength(5000);
+    }
   });
 });
 
@@ -274,28 +395,5 @@ rsync() { echo "$*" >> '${"${dir}"}/rsync-calls'; }`;
       expect(result.log).toContain("OCR PUSH SKIP: no channels.json");
       expect(result.calls).toBe("");
     });
-  });
-
-  it("runs the OCR steps in the right places in the script", () => {
-    // Before the archive run, because both indexes it builds use the readings;
-    // after the media sync, and before the site is published.
-    const fetch = script.indexOf("\nfetch_ocr || true");
-    const archiveRun = script.indexOf(
-      'if "$DOCKER" run --rm \\\n    --name "$CONTAINER_NAME"',
-    );
-    const push = script.indexOf("push_ocr_inputs || true");
-    const media = script.indexOf("sync_media || true");
-    const publish = script.indexOf("publish_site || true");
-
-    expect(fetch).toBeGreaterThan(-1);
-    expect(fetch).toBeLessThan(archiveRun);
-    expect(push).toBeGreaterThan(media);
-    expect(push).toBeLessThan(publish);
-  });
-
-  it("does not name a host, and keeps the OCR machine in the config", () => {
-    expect(script).toContain("OCR_HOST");
-    expect(script).toContain("OCR_KEY");
-    expect(script).not.toMatch(/oracle/i);
   });
 });
