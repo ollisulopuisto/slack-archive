@@ -44,7 +44,9 @@ const FOUR = [
 // the first row moves when the font arrives after the messages.
 describe("when the font arrives after the messages", () => {
   const open = async (hash?: string) => {
-    const { tab } = await openChannel(browser, FOUR, { hash, fontDelay: 800 });
+    let send = () => {};
+    const fonts = new Promise<void>((resolve) => (send = resolve));
+    const { tab } = await openChannel(browser, FOUR, { hash, fonts });
     await tab.waitForSelector(".message-gutter");
     await settle(tab);
     const height = () =>
@@ -54,8 +56,9 @@ describe("when the font arrives after the messages", () => {
     return {
       tab,
       fontArrives: async () => {
+        send();
         await tab.waitForFunction(() =>
-          [...document.fonts].some((font) => font.status === "loaded"),
+          [...document.fonts].every((font) => font.status === "loaded"),
         );
         await settle(tab);
         // Or the test would pass without anything having moved.
@@ -88,6 +91,7 @@ describe("when the font arrives after the messages", () => {
     const { tab, fontArrives } = await open();
     await tab.mouse.move(600, 400);
     await tab.mouse.wheel(0, -1000);
+    await expect.poll(() => fromBottom(tab)).toBeGreaterThan(900);
     await fontArrives();
     expect(await fromBottom(tab)).toBeGreaterThan(900);
     await tab.close();
