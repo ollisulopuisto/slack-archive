@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v26.12.24.265] - 2026-12-24
+
+### Security
+- **The website named people who appear only in direct messages**: the search page's `search-indexes.js` carried the whole workspace directory, and `publish.sh` uploaded everybody's profile pictures, past ones included, under their user ids. Both now hold only the people the published pages show. The next publish removes the rest from the web root.
+- **An attached web page or SVG opened as part of the archive**, and could run script there. The pages have such files saved instead of opened. The web server should refuse to run them too: see "Headers for the attachments" in the README.
+- **The Slack token is sent over https only**: a redirect to plain `http` on Slack's own host would have taken it along.
+- The OCR container has no network and no capabilities.
+- `axios` 1.22.0 and `semver` 7.8.6, for their published advisories. Every action in the pipeline is pinned to a commit, and jobs get read-only access unless they ask for more.
+
+### Fixed
+- `npm test` also runs the lockfile test in `scripts/`, which nothing ran.
+
 ## [v26.12.23.264] - 2026-12-23
 
 ### Changed

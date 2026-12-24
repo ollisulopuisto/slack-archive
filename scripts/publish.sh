@@ -221,6 +221,9 @@ grep -E "Not rendering|Search|Rendered in|Finished in|All done" "$RENDER_LOG" ||
 # the search page unusable on a phone, and it is not built here at all.
 
 say "5/7  checks - nothing is uploaded unless all six pass"
+# The whole workspace's pictures were staged, because the renderer looks for
+# them; only the ones a page shows go on.
+$NODE "$REPO/scripts/drop-unused-avatars.mjs" "$WORK/slack-archive"
 $NODE "$REPO/scripts/verify-publish.mjs" "$WORK/slack-archive"
 
 if [ "$DRY_RUN" = "1" ]; then

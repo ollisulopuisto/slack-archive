@@ -105,7 +105,14 @@ describe("publish.sh", () => {
 
       expect(contents.includes(FIXTURE.privateChannelText), file).toBe(false);
       expect(contents.includes(FIXTURE.directMessageText), file).toBe(false);
+
+      // Nor that somebody exists whom only a direct message knows about: not
+      // their name in the search page's directory, not their picture.
+      const { id, name } = FIXTURE.onlyInDirectMessages;
+      expect(contents.includes(name), file).toBe(false);
+      expect(file).not.toContain(id);
     }
+    expect(fs.existsSync(path.join(webRoot, "html/avatars/U1.png"))).toBe(true);
   }, 60_000);
 
   it("publishes an archive whose pictures have not been read", () => {

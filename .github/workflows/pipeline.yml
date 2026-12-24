@@ -21,14 +21,18 @@ on:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
+# What a job does not ask for below, it does not get.
+permissions:
+  contents: read
+
 jobs:
   test:
     # Pinned: ubuntu-latest moved to 26.04, which Playwright's chromium-headless-shell
     # does not support. 24.04 is supported and keeps the browser tests running.
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .node-version
           cache: npm
@@ -57,7 +61,7 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
@@ -99,7 +103,7 @@ jobs:
           bash scripts/release_tags.sh ghcr.io/ollisulopuisto/slack-archive
 
       - name: Build and push
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5
         with:
           context: .
           # A fork's PR must not be able to publish an image the hosts pull.
@@ -136,7 +140,7 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
@@ -163,7 +167,7 @@ jobs:
 
       # No platforms: and no QEMU - the runner IS aarch64.
       - name: Build and push arm64
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           push: true

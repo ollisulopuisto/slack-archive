@@ -25,6 +25,8 @@ export const FIXTURE = {
   privateFileToken: "xoxe-PRIVATE-FILE-TOKEN",
   privateChannelText: "yksityiskanavan-salaisuus",
   directMessageText: "yksityisviestin-salaisuus",
+  /** Somebody who is only ever in the direct message. */
+  onlyInDirectMessages: { id: "U0ONLYDM", name: "vain-yksityisviesteissa" },
 };
 
 const PNG = Buffer.from(
@@ -86,6 +88,20 @@ export function writeFixtureArchive(archive: string) {
         mimetype: "image/png",
         url_private: `https://files.slack.com/files-pri/T/kuva.png?t=${FIXTURE.privateFileToken}`,
       },
+      {
+        id: "F2",
+        name: "sivu.html",
+        filetype: "html",
+        mimetype: "text/html",
+        url_private: "https://files.slack.com/files-pri/T/sivu.html",
+      },
+      {
+        id: "F3",
+        name: "piirros.svg",
+        filetype: "svg",
+        mimetype: "image/svg+xml",
+        url_private: "https://files.slack.com/files-pri/T/piirros.svg",
+      },
     ],
   });
   Object.assign(messages[12], {
@@ -114,6 +130,14 @@ export function writeFixtureArchive(archive: string) {
         image_512: "https://avatars.slack-edge.com/2021-10-04/1_512.png",
       },
     },
+    [FIXTURE.onlyInDirectMessages.id]: {
+      id: FIXTURE.onlyInDirectMessages.id,
+      name: FIXTURE.onlyInDirectMessages.name,
+      profile: {
+        display_name: FIXTURE.onlyInDirectMessages.name,
+        image_512: "https://avatars.slack-edge.com/2021-10-04/3_512.png",
+      },
+    },
     U2: { id: "U2", name: "bob", profile: { display_name: "bob" } },
   });
   write("data/emojis.json", { party: "https://example.com/party.png" });
@@ -124,10 +148,19 @@ export function writeFixtureArchive(archive: string) {
   // Newest first, which is the order an archive keeps.
   write("data/C1.json", messages.reverse());
   write("data/G1.json", [message(1, FIXTURE.privateChannelText)]);
-  write("data/D1.json", [message(1, FIXTURE.directMessageText)]);
+  write("data/D1.json", [
+    message(1, FIXTURE.directMessageText, {
+      user: FIXTURE.onlyInDirectMessages.id,
+    }),
+  ]);
   write("html/emojis/party.png", PNG);
   write("html/files/C1/F1.png", PNG);
   write("html/avatars/U1.png", PNG);
+  write(`html/avatars/${FIXTURE.onlyInDirectMessages.id}.png`, PNG);
+  write(
+    `html/avatars/history/${FIXTURE.onlyInDirectMessages.id}/2021-10-04.png`,
+    PNG,
+  );
 }
 
 export interface RenderedSite {

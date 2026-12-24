@@ -335,9 +335,27 @@ async function createSearchHTML() {
     if (c.id) metadataChannels[c.id] = getChannelName(c);
   }
 
+  // Only people who appear in a channel the index holds, as in search.db and
+  // search.js: this file is downloaded by anyone who opens the search page,
+  // and the directory names people nobody but a direct message knows about.
+  const visibleUsers = new Set<string>();
+  for (const channel of searchableChannels) {
+    if (!channel.id) continue;
+
+    for (const userId of collectIndexedUserIds({
+      messages: toSearchMessages(await getMessages(channel.id, true), {
+        hiddenUsers,
+        includeBots: SEARCH_INCLUDE_BOTS,
+      }),
+      members: channel.members,
+    })) {
+      visibleUsers.add(userId);
+    }
+  }
+
   const metadataUsers: Record<string, string> = {};
-  for (const uId in users) {
-    if (!hiddenUsers.has(uId)) {
+  for (const uId of visibleUsers) {
+    if (users[uId] && !hiddenUsers.has(uId)) {
       metadataUsers[uId] = users[uId].name || users[uId].real_name || "Unknown";
     }
   }

@@ -145,9 +145,15 @@ fi
 # --userns=keep-id: the mount belongs to this user, and FUSE lets nobody else
 # read it, so the process inside has to BE this user as far as the mount can
 # tell. nice, so the machine stays usable while it works.
+#
+# No network and no capabilities: it decodes pictures anybody in the workspace
+# could have sent, and needs nothing but the two directories.
 status=0
 nice -n 10 podman run --rm \
   --userns=keep-id \
+  --network=none \
+  --cap-drop=all \
+  --security-opt=no-new-privileges \
   -e HOME=/tmp \
   -e OCR_CONCURRENCY="$CONCURRENCY" \
   -v "$WORK/data:/app/slack-archive/data" \

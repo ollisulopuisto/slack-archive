@@ -109,6 +109,10 @@ describe("shouldSendSlackToken", () => {
     );
   });
 
+  it("is false without TLS, where anybody on the way could read it", () => {
+    expect(shouldSendSlackToken("http://files.slack.com/a.png")).toBe(false);
+  });
+
   it("is false for everything else, including Slack's public CDN", () => {
     // Avatars and emoji live on slack-edge and do not need the token. An
     // attacker-controlled url_private must never see it either.
