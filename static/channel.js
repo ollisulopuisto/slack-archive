@@ -399,7 +399,7 @@
     initialTs = "";
   }
 
-  loadChunk(initialChunk || 0, function () {
+  function land() {
     if (initialTs) {
       // scrollPermalink, not a bare getElementById: a thread reply lives in
       // its parent's chunk, which may not be the one the timestamp's range
@@ -408,6 +408,34 @@
     } else {
       window.scrollTo(0, document.documentElement.scrollHeight);
     }
+  }
+
+  // Rows change height when the font arrives after the messages, and the
+  // opening move is then off by as much as they grew. It is made again, unless
+  // the reader has done anything since: from then on the place is theirs.
+  var readerActed = false;
+  ["wheel", "touchstart", "mousedown", "keydown", "popstate"].forEach(
+    function (type) {
+      window.addEventListener(
+        type,
+        function () {
+          readerActed = true;
+        },
+        { passive: true, once: true },
+      );
+    },
+  );
+
+  loadChunk(initialChunk || 0, function () {
+    land();
+    if (!document.fonts) return;
+    // A frame later: a font only the messages use is asked for when they are
+    // drawn, and until then there is nothing to be ready.
+    requestAnimationFrame(function () {
+      document.fonts.ready.then(function () {
+        if (!readerActed) land();
+      });
+    });
   });
 
   // Close the calendar dropdown when clicking outside or picking a month.

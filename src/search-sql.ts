@@ -16,6 +16,11 @@
 export interface SearchRequest {
   query: string;
   channel?: string;
+  /**
+   * Only these channels, for a caller that may not see all of them. An empty
+   * list matches nothing: "may see no channel" must not read as "no limit".
+   */
+  channels?: string[];
   user?: string;
   /** Epoch seconds; messages at or after this moment. */
   after?: number;
@@ -159,6 +164,7 @@ function signalColumns(
 export function buildSearchSql(request: SearchRequest): SearchSql | undefined {
   const {
     channel,
+    channels,
     user,
     after,
     before,
@@ -194,6 +200,11 @@ export function buildSearchSql(request: SearchRequest): SearchSql | undefined {
     if (channel) {
       where.push("f.channel_id = ?");
       params.push(channel);
+    }
+
+    if (channels) {
+      where.push(`f.channel_id in (${channels.map(() => "?").join(", ")})`);
+      params.push(...channels);
     }
 
     if (user) {
@@ -248,6 +259,11 @@ export function buildSearchSql(request: SearchRequest): SearchSql | undefined {
   if (channel) {
     where.push("m.channel_id = ?");
     params.push(channel);
+  }
+
+  if (channels) {
+    where.push(`m.channel_id in (${channels.map(() => "?").join(", ")})`);
+    params.push(...channels);
   }
 
   if (user) {
