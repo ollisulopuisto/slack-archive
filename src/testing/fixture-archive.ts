@@ -155,6 +155,12 @@ export function writeFixtureArchive(archive: string) {
   ]);
   write("html/emojis/party.png", PNG);
   write("html/files/C1/F1.png", PNG);
+  write(
+    "html/files/C1/F3.svg",
+    Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>',
+    ),
+  );
   write("html/avatars/U1.png", PNG);
   write(`html/avatars/${FIXTURE.onlyInDirectMessages.id}.png`, PNG);
   write(
@@ -214,6 +220,7 @@ const TYPES: Record<string, string> = {
   ".json": "application/json",
   ".css": "text/css",
   ".png": "image/png",
+  ".svg": "image/svg+xml",
   ".wasm": "application/wasm",
 };
 
