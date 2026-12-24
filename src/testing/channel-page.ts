@@ -80,6 +80,8 @@ export async function openChannel(
     /** Milliseconds before each chunk after the first is answered. */
     delay?: number;
     viewport?: { width: number; height: number };
+    /** Milliseconds before the page's fonts arrive. Without it there are none. */
+    fontDelay?: number;
   } = {},
 ): Promise<OpenChannel> {
   const tab = await browser.newPage({
@@ -106,6 +108,14 @@ export async function openChannel(
           });
     }
 
+    if (options.fontDelay && /^\/fonts\/[\w-]+\.ttf$/.test(pathname)) {
+      await new Promise((resolve) => setTimeout(resolve, options.fontDelay));
+      return route.fulfill({
+        contentType: "font/ttf",
+        body: fs.readFileSync(path.join(ROOT, "static", pathname)),
+      });
+    }
+
     return pathname === "/C1.html"
       ? route.fulfill({ contentType: "text/html", body: channelPage(chunks) })
       : route.fulfill({ status: 404, body: "" });
@@ -113,6 +123,8 @@ export async function openChannel(
 
   await tab.goto(
     `http://archive.test/C1.html${options.hash ? `#${options.hash}` : ""}`,
+    // The load event waits for the fonts, and the page does not.
+    { waitUntil: options.fontDelay ? "commit" : "load" },
   );
 
   return { tab, requested };

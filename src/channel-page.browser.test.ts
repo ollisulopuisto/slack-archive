@@ -3,7 +3,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { pathToFileURL } from "url";
-import type { Browser } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 
 import { launchBrowser } from "./testing/browser.js";
 import {
@@ -39,6 +39,60 @@ const FOUR = [
   chunkOf(100, 200),
   chunkOf(0, 100),
 ];
+
+// Rows are taller in Lato than in what stands in for it, so everything below
+// the first row moves when the font arrives after the messages.
+describe("when the font arrives after the messages", () => {
+  const open = async (hash?: string) => {
+    const { tab } = await openChannel(browser, FOUR, { hash, fontDelay: 800 });
+    await tab.waitForSelector(".message-gutter");
+    await settle(tab);
+    const height = () =>
+      tab.evaluate(() => document.documentElement.scrollHeight);
+    const before = await height();
+
+    return {
+      tab,
+      fontArrives: async () => {
+        await tab.waitForFunction(() =>
+          [...document.fonts].some((font) => font.status === "loaded"),
+        );
+        await settle(tab);
+        // Or the test would pass without anything having moved.
+        expect(await height()).toBeGreaterThan(before + 20);
+      },
+    };
+  };
+  const fromBottom = (tab: Page) =>
+    tab.evaluate(
+      () => document.documentElement.scrollHeight - innerHeight - scrollY,
+    );
+
+  it.concurrent("still starts at the newest message", async () => {
+    const { tab, fontArrives } = await open();
+    await fontArrives();
+    expect(Math.abs(await fromBottom(tab))).toBeLessThan(5);
+    await tab.close();
+  });
+
+  it.concurrent("still shows the linked message in its place", async () => {
+    const { tab, fontArrives } = await open(tsAt(350));
+    const top = await topOf(tab, tsAt(350));
+    await fontArrives();
+    expect(Math.abs((await topOf(tab, tsAt(350)))! - top!)).toBeLessThan(5);
+    expect(await hashOf(tab)).toBe(tsAt(350));
+    await tab.close();
+  });
+
+  it.concurrent("does not pull back a reader who has moved on", async () => {
+    const { tab, fontArrives } = await open();
+    await tab.mouse.move(600, 400);
+    await tab.mouse.wheel(0, -1000);
+    await fontArrives();
+    expect(await fromBottom(tab)).toBeGreaterThan(900);
+    await tab.close();
+  });
+});
 
 describe("opening the channel without a link", () => {
   it.concurrent("starts at the newest message, at the bottom", async () => {

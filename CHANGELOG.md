@@ -9,6 +9,9 @@ All notable changes to this project will be documented in this file.
 - **`slack-archive search`: the search page's search from a terminal**, as text or as JSON. The idea is from [slacrawl](https://github.com/openclaw/slacrawl).
 - Credits in the README, for the project this is a fork of and those it borrows ideas from.
 
+### Fixed
+- **A channel page could open short of the newest message, or with the linked one out of place**, when its font arrived after the messages and made every row taller. It lands again when the font is in, unless the reader has already moved.
+
 ## [v26.12.24.265] - 2026-12-24
 
 ### Security
