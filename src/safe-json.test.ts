@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { safeJsonForScript } from "./create-html.js";
+import { safeJsonForScript } from "./time-charts.js";
 
 describe("safeJsonForScript", () => {
   it("cannot end the script element it is written into", () => {
