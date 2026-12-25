@@ -12,7 +12,7 @@
  * marker is recognised in its escaped form, stripped, and the block is marked
  * as a quote; the text itself is never unescaped.
  */
-export interface TextBlock {
+interface TextBlock {
   quote: boolean;
   text: string;
 }

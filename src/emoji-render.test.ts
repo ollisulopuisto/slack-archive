@@ -1,7 +1,6 @@
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import fs from "fs-extra";
 import path from "path";
-import { fileURLToPath } from "url";
 
 import { EMOJIS_DIR } from "./config.js";
 import { splitEmoji } from "./emoji-render.js";

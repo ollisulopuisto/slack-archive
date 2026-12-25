@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
+import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import fs from "fs-extra";
 
 import { SLACK_ARCHIVE_DATA_PATH } from "./config.js";

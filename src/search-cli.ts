@@ -14,7 +14,7 @@ import {
   parseKinds,
 } from "./archive-reader.js";
 
-export const SEARCH_HELP = `Usage: slack-archive search [words] [options]
+const SEARCH_HELP = `Usage: slack-archive search [words] [options]
 
   --channel <name>    Only this channel, by name or id.
   --user <name>       Only this person, by name, former name or id.
@@ -39,14 +39,14 @@ const SORTS = ["relevance", "newest", "oldest"] as const;
  * a message could otherwise recolour the screen, rewrite the lines above it or
  * set the clipboard.
  */
-export function printable(text: string) {
+function printable(text: string) {
   return text.replace(
     /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,
     "",
   );
 }
 
-export function formatMessage(message: ArchiveMessage): string {
+function formatMessage(message: ArchiveMessage): string {
   const time = new Date(Number(message.ts) * 1000);
   const two = (n: number) => String(n).padStart(2, "0");
   const when = `${time.getFullYear()}-${two(time.getMonth() + 1)}-${two(time.getDate())} ${two(time.getHours())}:${two(time.getMinutes())}`;

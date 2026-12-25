@@ -26,7 +26,7 @@
  * digits either side are the only evidence that it is a time, so a shortcode
  * is one only when it is not glued to a word or a number.
  */
-export const SHORTCODE_SOURCE =
+const SHORTCODE_SOURCE =
   "(?<!\\w)(:([a-z0-9_+'-]+(?:::skin-tone-[2-6])*):)(?!\\w)";
 
 /** A fresh regex every time: a shared /g one carries its lastIndex along. */
@@ -48,7 +48,7 @@ export interface EmojiIndex {
 }
 
 /** A run of ordinary text, or one emoji found in it. */
-export type EmojiPart =
+type EmojiPart =
   { kind: "text"; text: string } | { kind: "image"; name: string; ref: string };
 
 /**

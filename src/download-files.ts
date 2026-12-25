@@ -1,7 +1,6 @@
 import fetch from "node-fetch";
 import fs from "fs-extra";
-import esMain from "es-main";
-import ora, { Ora } from "ora";
+import { Ora } from "ora";
 
 import { File } from "./interfaces.js";
 import { EXCLUDE_USER_FILES } from "./config.js";
@@ -18,9 +17,8 @@ import {
   NO_FILE_DOWNLOAD,
 } from "./config.js";
 import { getChannels, getMessages, getUsers } from "./data-load.js";
-import { downloadAvatars } from "./users.js";
 
-export interface DownloadUrlOptions {
+interface DownloadUrlOptions {
   authorize?: boolean;
   force?: boolean;
 }
@@ -32,7 +30,7 @@ export interface DownloadUrlOptions {
  * retired, and no amount of retrying changes it. `failed` is everything that
  * might work next time: a timeout, a 5xx, a dropped connection.
  */
-export type DownloadOutcome = "stored" | "skipped" | "refused" | "failed";
+type DownloadOutcome = "stored" | "skipped" | "refused" | "failed";
 
 /**
  * Whether this URL may see the Slack user token.

@@ -47,7 +47,6 @@ import {
   messagesCache,
   getMessages,
   getUsers,
-  getChannels,
   getUserNames,
   getUserAvatars,
   getUserStatuses,
@@ -138,7 +137,6 @@ async function selectChannels(
       const missingChannelIds = previousChannelIds.filter(
         (cId) => !availableChannelIds.has(cId),
       );
-      //console.log(availableChannelIds);
       console.log(`Missing channel ids: ${missingChannelIds}`);
     } else {
       console.log(
@@ -340,10 +338,10 @@ async function getAuthTest() {
   return result;
 }
 
-export async function main() {
+async function main() {
   // The bin script sets this before anything here is imported, which is what
-  // makes it take effect; this repeats it for anyone calling main() directly
-  // and, more usefully, says on the console which clock the pages will carry.
+  // makes it take effect; this repeats it for anyone running lib/cli.js without
+  // it and, more usefully, says on the console which clock the pages will carry.
   useTimezone(TIMEZONE);
 
   console.log(`Welcome to slack-archive${getLastSuccessfulRun()}`);

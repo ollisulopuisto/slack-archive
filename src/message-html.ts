@@ -17,7 +17,7 @@ export function escapeHtml(value: string): string {
   return String(value).replace(/[&<>"']/g, (char) => ESCAPE[char] || char);
 }
 
-export interface MessageHtmlOptions {
+interface MessageHtmlOptions {
   users: Users;
   linkContext: ArchiveLinkContext;
   base: string;

@@ -16,9 +16,9 @@ import { User, Users } from "./interfaces.js";
  * reading. Absent on entries recorded before titles were kept, which were all
  * statuses.
  */
-export type StatusKind = "status" | "title";
+type StatusKind = "status" | "title";
 
-export interface UserStatus {
+interface UserStatus {
   text: string;
   /** Slack's `:emoji:` shortcode, or "" when the status is text only. */
   emoji: string;
@@ -31,7 +31,7 @@ export interface UserStatus {
 
 export type UserStatuses = Record<string, Array<UserStatus>>;
 
-export interface StatusSighting {
+interface StatusSighting {
   userId: string;
   text: string;
   emoji: string;

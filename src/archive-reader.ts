@@ -21,14 +21,14 @@ const { Database } = createRequire(import.meta.url)(
 type Db = InstanceType<typeof Database>;
 type Row = Record<string, any>;
 
-export const CHANNEL_KINDS: ChannelKind[] = ["public", "private", "mpim", "im"];
+const CHANNEL_KINDS: ChannelKind[] = ["public", "private", "mpim", "im"];
 
 export const DEFAULT_DB = path.join("slack-archive", "data", "search.db");
 
 /** Something the person asking can put right. Its message is shown as it is. */
 export class ArchiveError extends Error {}
 
-export interface ReaderOptions {
+interface ReaderOptions {
   db: string;
   /**
    * The kinds of channel that may be read. Unset means all of them, including
@@ -57,7 +57,7 @@ export interface ArchiveMessage {
   link: string;
 }
 
-export interface SearchOptions {
+interface SearchOptions {
   query?: string;
   channel?: string;
   user?: string;

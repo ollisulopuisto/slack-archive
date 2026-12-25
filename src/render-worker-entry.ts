@@ -18,7 +18,6 @@ const { context, channels, plans } = workerData as {
   context: RenderContext;
   channels: Array<Channel>;
   plans: Array<ChannelPlan>;
-  worker: number;
 };
 
 // Several workers writing spinner frames to one terminal is illegible.

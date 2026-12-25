@@ -255,7 +255,7 @@ export function searchIndexes(value: string) {
 export const SEARCH_INDEX = searchIndexes(
   getCliParameter("--search-index") || "",
 );
-export const BASE_DIR = process.cwd();
+const BASE_DIR = process.cwd();
 export const OUT_DIR = path.join(BASE_DIR, "slack-archive");
 export const TOKEN_FILE = path.join(OUT_DIR, ".token");
 export const DATE_FILE = path.join(OUT_DIR, ".last-successful-run");
@@ -360,7 +360,6 @@ export function getProfileFilePath(userId: string) {
   const safe = sanitizePathSegment(userId) || "unknown";
   return safePathInDir(HTML_DIR, `user-${safe}.html`, "user-unknown.html");
 }
-export const MESSAGES_JS_PATH = path.join(__dirname, "../static/scroll.js");
 export const SEARCH_TEMPLATE_PATH = path.join(
   __dirname,
   "../static/search.html",
@@ -410,17 +409,6 @@ export function getHTMLFilePath(channelId: string, index: number) {
     `${safe}-${safeIndex}.html`,
     `unknown-${safeIndex}.html`,
   );
-}
-
-export function getChunkDirPath(channelId: string) {
-  const safe = sanitizePathSegment(channelId) || "unknown";
-  return safePathInDir(HTML_DIR, safe, "unknown");
-}
-
-export function getChunkFilePath(channelId: string, chunkIndex: number) {
-  const safeIndex =
-    Number.isSafeInteger(chunkIndex) && chunkIndex >= 0 ? chunkIndex : 0;
-  return path.join(getChunkDirPath(channelId), `chunk-${safeIndex}.json`);
 }
 
 export function getChannelEntryPath(channelId: string) {

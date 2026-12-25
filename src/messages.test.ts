@@ -20,7 +20,6 @@ import {
   createMessageMerger,
   downloadExtras,
   downloadMessages,
-  downloadReplies,
   hasHiddenFiles,
   isInaccessibleChannelError,
   mergeFiles,
@@ -234,7 +233,7 @@ describe("downloadMessages", () => {
   });
 });
 
-describe("downloadReplies and downloadExtras", () => {
+describe("downloadExtras", () => {
   const channel: Channel = { id: "C123", name: "offtopic" } as Channel;
 
   beforeEach(() => {
@@ -263,8 +262,8 @@ describe("downloadReplies and downloadExtras", () => {
       replies: [{ ts: "101.0", text: "reply 1" }],
     };
 
-    const replies = await downloadReplies(channel, parent, { backfill: false });
-    expect(replies.map((r) => r.ts)).toEqual(["101.0", "102.0"]);
+    await downloadExtras(channel, [parent], {}, { backfill: false });
+    expect(parent.replies!.map((r) => r.ts)).toEqual(["101.0", "102.0"]);
   });
 
   it("re-fetches complete threads during backfill when a reply still carries a hidden_by_limit file", async () => {

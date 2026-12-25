@@ -3,8 +3,8 @@ import fs from "fs-extra";
 import path from "path";
 import React from "react";
 import ReactDOMServer from "react-dom/server";
-import ora, { Ora } from "ora";
-import { chunk, sortBy } from "lodash-es";
+import ora from "ora";
+import { sortBy } from "lodash-es";
 import { dirname } from "path";
 import { fileURLToPath } from "url";
 import esMain from "es-main";
@@ -15,7 +15,6 @@ import {
   getChannels,
   getMessagesWithSpans,
   getMessageSlice,
-  getMessages,
   getUsers,
   getUserNames,
   getUserAvatars,
@@ -29,9 +28,6 @@ import {
   ChunksInfo,
   Message,
   Reaction,
-  SlackArchiveData,
-  User,
-  Users,
 } from "./interfaces.js";
 import {
   getHTMLFilePath,
@@ -55,7 +51,7 @@ import {
   getChannelEntryPath,
 } from "./config.js";
 import { slackTimestampToJavaScriptTimestamp } from "./timestamp.js";
-import { getPageIndex, recordPage } from "./search.js";
+import { recordPage } from "./search.js";
 import { write } from "./data-write.js";
 import { getSlackArchiveData } from "./archive-data.js";
 import { getEmojiRef, getEmojiUnicode, isEmojiUnicode } from "./emoji.js";
@@ -96,7 +92,6 @@ import {
   nameHistory,
   slackTimestampToIso,
   UserName,
-  UserNames,
 } from "./user-names.js";
 import { botUserIds, isChannelSearchable } from "./search-filter.js";
 import { profilePageIds } from "./profiles.js";
@@ -104,12 +99,9 @@ import { dailyTotals, findGaps, Gap, gapBetween } from "./gaps.js";
 import { estimateMissingByMonth, MonthEstimate } from "./estimate.js";
 import {
   estimatesByYear,
-  shareOfMissing,
   shareOfRange,
   speculativeTotals,
 } from "./speculative.js";
-import { UserAvatars } from "./user-avatars.js";
-import { UserStatuses } from "./user-status.js";
 import {
   ChannelStats,
   createStats,
@@ -319,7 +311,7 @@ const ParentMessage: React.FunctionComponent<ParentMessageProps> = (props) => {
   const hasFiles = !!message.files;
 
   return (
-    <Message message={message} channelId={channelId}>
+    <Message message={message}>
       {hasFiles ? <Files message={message} channelId={channelId} /> : null}
       {message.reactions?.map((reaction: any) => (
         <Reaction key={reaction.name} reaction={reaction} />
@@ -380,13 +372,12 @@ const Emoji: React.FunctionComponent<EmojiProps> = ({ name }) => {
 
 interface MessageProps {
   message: ArchiveMessage;
-  channelId: string;
   children?: React.ReactNode;
 }
 const Message: React.FunctionComponent<MessageProps> = (props) => {
   const { users, userNames, linkContext, profileIds, base } = useRender();
 
-  const { message, channelId } = props;
+  const { message } = props;
   const username = getName(message.user, users);
 
   // What they were called WHEN THEY WROTE IT, not every name they have ever
@@ -1632,7 +1623,6 @@ const ProfilePage: React.FunctionComponent<ProfilePageProps> = ({
     userAvatars,
     userStatuses,
     stats,
-    profileIds,
     estimates,
     base,
   } = useRender();

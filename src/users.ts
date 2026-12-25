@@ -9,8 +9,8 @@ import ora from "ora";
 
 // We'll redownload users every run, but only once per user
 // To keep track, we'll keep the ids in this array
-export const usersRefetchedThisRun: Array<string> = [];
-export const avatarsRefetchedThisRun: Array<string> = [];
+const usersRefetchedThisRun: Array<string> = [];
+const avatarsRefetchedThisRun: Array<string> = [];
 
 export async function downloadUser(
   item: Message | any,
@@ -104,7 +104,7 @@ export async function downloadAvatars() {
   spinner.stop();
 }
 
-export async function downloadAvatarForUser(user?: User | null) {
+async function downloadAvatarForUser(user?: User | null) {
   if (!user || !user.id || avatarsRefetchedThisRun.includes(user.id)) {
     return;
   }

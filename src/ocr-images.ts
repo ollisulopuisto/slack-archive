@@ -56,7 +56,7 @@ async function* candidates(): AsyncGenerator<OcrCandidate> {
   }
 }
 
-export async function ocrImages() {
+async function ocrImages() {
   const spinner = ora("Reading pictures...").start();
   const cache = await loadOcrCache(OCR_CACHE_PATH);
   const before = cache.size;

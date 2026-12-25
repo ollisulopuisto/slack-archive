@@ -27,7 +27,7 @@ const INACCESSIBLE_THREAD_ERRORS = new Set([
   "thread_not_found",
 ]);
 
-export function slackErrorCode(error: unknown): string | undefined {
+function slackErrorCode(error: unknown): string | undefined {
   const code = (error as any)?.data?.error;
   return typeof code === "string" ? code : undefined;
 }
@@ -37,7 +37,7 @@ export function isInaccessibleChannelError(error: unknown): boolean {
   return !!code && INACCESSIBLE_CHANNEL_ERRORS.has(code);
 }
 
-export function isInaccessibleThreadError(error: unknown): boolean {
+function isInaccessibleThreadError(error: unknown): boolean {
   const code = slackErrorCode(error);
   return !!code && INACCESSIBLE_THREAD_ERRORS.has(code);
 }
@@ -234,11 +234,11 @@ export function createMessageMerger(existing: Array<ArchiveMessage>) {
   };
 }
 
-export interface DownloadMessagesOptions {
+interface DownloadMessagesOptions {
   backfill?: boolean;
 }
 
-export interface DownloadMessagesResult {
+interface DownloadMessagesResult {
   messages: Array<ArchiveMessage>;
   new: number;
   completed: boolean;
@@ -399,16 +399,7 @@ async function downloadRepliesWithStats(
   };
 }
 
-export async function downloadReplies(
-  channel: Channel,
-  message: ArchiveMessage,
-  options: DownloadMessagesOptions = {},
-): Promise<Array<Message>> {
-  const result = await downloadRepliesWithStats(channel, message, options);
-  return result.replies;
-}
-
-export interface DownloadExtrasResult {
+interface DownloadExtrasResult {
   changedThreads: number;
   allThreadsCompleted: boolean;
 }

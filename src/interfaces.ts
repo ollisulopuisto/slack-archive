@@ -1,9 +1,7 @@
 import {
-  ConversationsHistoryResponse,
   ConversationsListResponse,
   UsersInfoResponse,
   FilesInfoResponse,
-  ReactionsGetResponse,
   AuthTestResponse,
 } from "@slack/web-api";
 
@@ -125,7 +123,7 @@ export interface SlackArchiveData {
   auth?: AuthTestResponse;
 }
 
-export interface ChunkInfo {
+interface ChunkInfo {
   oldest?: string;
   newest?: string;
   count: number;
@@ -134,4 +132,3 @@ export interface ChunkInfo {
 export type ChunksInfo = Array<ChunkInfo>;
 
 export type { ChunkData } from "./chunk-types.js";
-export { serializeChunk, deserializeChunk } from "./chunk-types.js";

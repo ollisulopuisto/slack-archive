@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  planChannel,
-  shareOutPages,
-  PagePlan,
-  ChannelPlan,
-} from "./render-plan.js";
+import { planChannel, shareOutPages } from "./render-plan.js";
 
 const span = (i: number) => ({ start: i * 100, end: i * 100 + 90 });
 const messages = (n: number) =>

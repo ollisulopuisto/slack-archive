@@ -55,14 +55,14 @@ export async function renderPagesInWorkers(
 
   await Promise.all(
     buckets.map(
-      (plans, i) =>
+      (plans) =>
         new Promise<void>((resolve, reject) => {
           const worker = new Worker(workerUrl, {
             // The same flags this process was given: the worker builds its own
             // config from them, and --html-exclude-kinds decides what may be
             // written at all.
             argv: process.argv.slice(2),
-            workerData: { context, channels, plans, worker: i },
+            workerData: { context, channels, plans },
           });
 
           worker.on("message", async (message: WorkerMessage) => {

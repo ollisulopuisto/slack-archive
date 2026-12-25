@@ -134,7 +134,7 @@ export function isMessageSearchable(
   return !message.u || !excludedUsers.has(message.u);
 }
 
-export interface SearchMessageOptions {
+interface SearchMessageOptions {
   hiddenUsers: Set<string>;
   includeBots: boolean;
 }

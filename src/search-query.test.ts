@@ -4,7 +4,6 @@ import {
   extractHighlightTerms,
   filterResultsByPhrases,
   getSearchFilter,
-  getSearchTerms,
   messageLink,
   parseSearchQuery,
   sortSearchResults,
@@ -31,23 +30,18 @@ describe("parseSearchQuery", () => {
   });
 });
 
-describe("getSearchTerms and extractHighlightTerms", () => {
+describe("extractHighlightTerms", () => {
   it("extracts phrases and words sorted longest first", () => {
-    const terms = getSearchTerms('"quick brown fox" jumps over');
+    const terms = extractHighlightTerms('"quick brown fox" jumps over');
     expect(terms).toEqual(["quick brown fox", "jumps", "over"]);
-
-    const hlTerms = extractHighlightTerms('"quick brown fox" jumps over');
-    expect(hlTerms).toEqual(["quick brown fox", "jumps", "over"]);
   });
 
   it("deduplicates case-insensitively while preserving length ordering", () => {
-    const terms = getSearchTerms("test Test TEST testing");
+    const terms = extractHighlightTerms("test Test TEST testing");
     expect(terms).toEqual(["testing", "test"]);
   });
 
   it("handles empty or whitespace query", () => {
-    expect(getSearchTerms("")).toEqual([]);
-    expect(getSearchTerms("   ")).toEqual([]);
     expect(extractHighlightTerms("")).toEqual([]);
     expect(extractHighlightTerms("   ")).toEqual([]);
     expect(extractHighlightTerms('""')).toEqual([]);
