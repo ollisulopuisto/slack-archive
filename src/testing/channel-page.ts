@@ -29,7 +29,7 @@ export function messages(from: number, to: number) {
   ).join("");
 }
 
-export interface Chunk {
+interface Chunk {
   html: string;
   oldestTs: string;
   newestTs: string;
@@ -64,7 +64,7 @@ export function channelPage(chunks: Array<Chunk>) {
 </div></body></html>`;
 }
 
-export interface OpenChannel {
+interface OpenChannel {
   tab: Page;
   /** The chunks asked for, in order. */
   requested: Array<number>;

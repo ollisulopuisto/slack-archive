@@ -23,7 +23,7 @@ import {
   HTML_DIR,
   SEARCH_INDEX,
 } from "./config.js";
-import { SearchFile, SearchMessage, SearchPageIndex } from "./interfaces.js";
+import { SearchFile, SearchPageIndex } from "./interfaces.js";
 import {
   getChannels,
   getMessages,
@@ -65,12 +65,6 @@ import { contentSecurityPolicy } from "./csp.js";
 // For channelId, a message older than timestamp 0 but younger than timestamp1 is on page 1.
 // In our example above, the message with timestamp 6 is older than 5 but younger than 8.
 const INDEX_OF_PAGES: SearchPageIndex = {};
-
-/** Which timestamps start which page, for everything that has to find a
- * message: the search results, and now the archive's own permalinks. */
-export function getPageIndex(): SearchPageIndex {
-  return INDEX_OF_PAGES;
-}
 
 export function recordPage(channelId?: string, timestamp?: string) {
   if (!channelId || !timestamp) {
@@ -234,7 +228,7 @@ async function createSearchFile(spinner: Ora) {
   // nothing. One flag feeding both put private-channel message text into a
   // file served to every logged-in member, including people who were never in
   // those channels.
-  for (const [i, channel] of channels.entries()) {
+  for (const channel of channels) {
     if (!isChannelSearchable(channel, SEARCH_FILE_EXCLUDE_KINDS)) {
       continue;
     }
@@ -369,7 +363,7 @@ async function createSearchHTML() {
         // Where the media browser links a file. The same rule the channel
         // pages use: relative to "html/" when attachments sit beside the
         // pages, or the proxy URL when they live somewhere else - see
-        // FILES_BASE_URL and Files in create-html.tsx. search.html sits at
+        // FILES_BASE_URL and the pages' `Files` component. search.html sits at
         // the archive root, not under html/, so the relative case needs the
         // "html/" that a page under html/ already has for free.
         filesBaseUrl: FILES_BASE_URL || "html/",

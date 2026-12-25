@@ -1,9 +1,7 @@
 import {
-  ConversationsHistoryResponse,
   ConversationsListResponse,
   UsersInfoResponse,
   FilesInfoResponse,
-  ReactionsGetResponse,
   AuthTestResponse,
 } from "@slack/web-api";
 
@@ -118,6 +116,12 @@ export interface SlackArchiveChannelData {
    * file stubs, then return to incremental fetches on later runs.
    */
   backfilledAt?: string;
+  /**
+   * When this channel's recent messages were last read again for what came
+   * after them. Without it the first time reaches back as far as Slack's free
+   * plan does, since everything before then was archived once and left.
+   */
+  refreshedAt?: string;
 }
 
 export interface SlackArchiveData {
@@ -125,7 +129,7 @@ export interface SlackArchiveData {
   auth?: AuthTestResponse;
 }
 
-export interface ChunkInfo {
+interface ChunkInfo {
   oldest?: string;
   newest?: string;
   count: number;
@@ -134,4 +138,3 @@ export interface ChunkInfo {
 export type ChunksInfo = Array<ChunkInfo>;
 
 export type { ChunkData } from "./chunk-types.js";
-export { serializeChunk, deserializeChunk } from "./chunk-types.js";

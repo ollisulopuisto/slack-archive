@@ -1745,7 +1745,7 @@ const MediaGrid = ({
 
 /**
  * Where the media browser links a file, mirroring the rule the channel pages
- * use for the same file (`Files` in create-html.tsx): relative to `html/`
+ * use for the same file (their `Files` component): relative to `html/`
  * beside the pages, or wherever FILES_BASE_URL points when attachments live
  * somewhere else. search.html sits at the archive root rather than under
  * html/, so window.SEARCH_METADATA.filesBaseUrl already carries whichever of

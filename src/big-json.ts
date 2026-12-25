@@ -146,7 +146,7 @@ export function writeSearchDataSync(filePath: string, data: SearchFile): void {
   });
 }
 
-export interface ReadJsonArrayOptions {
+interface ReadJsonArrayOptions {
   /** Files larger than this are parsed element by element. Tests lower it. */
   maxStringLength?: number;
 }

@@ -9,10 +9,11 @@
 # directory, and the data directory was where ten years of direct messages sat,
 # one rsync flag away from a web root.
 #
-# It refuses to publish rather than publish something wrong. Seven checks run
-# between the render and the upload, any one of them stops it, and the last one
-# reads the WEB ROOT ITSELF rather than the tree we built - because the tree we
-# built is the thing that might be wrong.
+# It refuses to publish rather than publish something wrong. The checks in
+# verify-publish.mjs run between the render and the upload, any one of them
+# stops it, and the last step reads the WEB ROOT ITSELF rather than the tree we
+# built - because the tree we built is the thing that might be wrong. That step
+# runs on the web host, and is publish-gate.sh.
 #
 # Usage:
 #   scripts/publish.sh --archive PATH --site USER@HOST:/PATH [options]
@@ -89,6 +90,7 @@ if [ -z "$TIMEZONE" ]; then
 fi
 
 [ -n "$ARCHIVE" ] || { echo "--archive is required" >&2; exit 2; }
+SITE="${SITE%/}"
 [ -n "$SITE" ] || [ "$DRY_RUN" = "1" ] || { echo "--site is required unless --dry-run" >&2; exit 2; }
 
 say() { printf "\n\033[1m%s\033[0m\n" "$*"; }
@@ -155,7 +157,7 @@ done
 # ONLY the channels this site publishes. The renderer already refuses to write
 # pages for the rest, and the upload already excludes data/ - but that is two
 # layers of "don't show it" over a directory that still contains ten years of
-# Olli's direct messages, and the six checks below inspect the rendered HTML,
+# somebody's direct messages, and the checks below inspect the rendered HTML,
 # not this. A file that was never staged cannot be sent by a wrong rsync line.
 $NODE "$REPO/scripts/stage-public-channels.mjs" "$ARCHIVE" "$WORK/slack-archive/data"
 
@@ -220,7 +222,7 @@ grep -E "Not rendering|Search|Rendered in|Finished in|All done" "$RENDER_LOG" ||
 # database a few kilobytes at a time. The 100 MB JavaScript index is what made
 # the search page unusable on a phone, and it is not built here at all.
 
-say "5/7  checks - nothing is uploaded unless all six pass"
+say "5/7  checks - nothing is uploaded unless they all pass"
 # The whole workspace's pictures were staged, because the renderer looks for
 # them; only the ones a page shows go on.
 $NODE "$REPO/scripts/drop-unused-avatars.mjs" "$WORK/slack-archive"
@@ -242,50 +244,39 @@ RSH="ssh -o BatchMode=yes"
 # fall back to trusting whatever answers.
 [ -n "$KNOWN_HOSTS" ] && RSH="$RSH -o UserKnownHostsFile=$KNOWN_HOSTS -o StrictHostKeyChecking=yes"
 
-rsync -rlt --delete --no-owner --no-group -e "$RSH" \
+REMOTE_HOST="${SITE%%:*}"
+REMOTE_ROOT="${SITE#*:}"
+
+# What has to be done on the web host itself. The script travels with the
+# request, so nothing need be installed there; a host that limits this key has
+# it installed as the key's only command, and answers these same requests. See
+# publish-gate.sh, which is also why the options below are few: it accepts
+# these and no others.
+on_host() {
+  $RSH "$REMOTE_HOST" "sh -s -- '$REMOTE_ROOT' $1" < "$REPO/scripts/publish-gate.sh"
+}
+
+rsync -rt --delete --no-owner --no-group -e "$RSH" \
   --exclude='data/*' --exclude='html/files' \
-  "$WORK/slack-archive/" "$SITE/"
+  "$WORK/slack-archive/" "$REMOTE_HOST:$REMOTE_ROOT/"
 # The one file in data/ the site serves. It must arrive whole: a half-written
 # database is a search page that opens and then throws on the first query.
 #
 # -z because a SQLite file of ten years of chat is mostly text and compresses
-# to a fraction over the wire; --partial so an upload that drops halfway
-# resumes rather than starting again.
-rsync -rlt -z --partial --no-owner --no-group -e "$RSH" \
-  "$WORK/slack-archive/data/search.db" "$SITE/data/"
+# to a fraction over the wire. --partial-dir so an upload that drops halfway
+# resumes rather than starting again - and never plain --partial, which keeps
+# the half it got under the file's real name, where the site then serves it.
+rsync -t -z --partial-dir=.rsync-partial --no-owner --no-group -e "$RSH" \
+  "$WORK/slack-archive/data/search.db" "$REMOTE_HOST:$REMOTE_ROOT/data/"
 
-# The index this replaced. `--exclude data/*` protects that directory from the
-# --delete above, which is what keeps the message JSON off the web root - and
-# it also means the 100 MB JavaScript index would sit there forever, served to
-# anybody who asked for it. Named explicitly rather than swept: the check below
-# still refuses anything else that turns up in there.
-$RSH "${SITE%%:*}" "rm -f '${SITE#*:}/data/search.js'"
+on_host finish
 
-# macOS ships openrsync, which ACCEPTS --chmod and silently ignores it, so the
-# files arrive with this shell's umask - 700, which nginx's workers cannot read.
-# Fixing it on the far side is the only reliable way.
-$RSH "${SITE%%:*}" "chmod -R a+rX '${SITE#*:}'
-  echo \"  pages: \$(ls '${SITE#*:}'/html/*.html | wc -l)\"
-  echo \"  unreadable: \$(find '${SITE#*:}' -type f ! -perm -o=r | wc -l)\"
-  echo \"  size: \$(du -sh '${SITE#*:}' | cut -f1)\""
-
-# What is actually THERE, not what we meant to send. Every check above this
-# line reads the tree we built; this one reads the web root, which is the thing
-# somebody could fetch. data/ may hold search.db and nothing else.
+# Every check above this line reads the tree we built; this one reads the web
+# root, which is the thing somebody could fetch.
 say "7/7  reading the web root itself"
-stray=$($RSH "${SITE%%:*}" "ls '${SITE#*:}'/data | grep -v '^search.db$' || true")
-if [ -n "$stray" ]; then
-  echo "  WEB ROOT HOLDS FILES IT SHOULD NOT:"
-  echo "$stray" | sed 's/^/    /'
-  echo "  Remove them and find out how they got there before telling anybody the site is fine."
+if ! on_host check; then
+  echo "  Find out why before telling anybody the site is fine." >&2
   exit 1
 fi
-echo "  data/: search.db only"
-
-dms=$($RSH "${SITE%%:*}" "ls '${SITE#*:}'/html | grep -cE '^D[A-Z0-9]+-|^G[A-Z0-9]+-' || true")
-if [ "$dms" != "0" ]; then
-  echo "  WEB ROOT HOLDS $dms DIRECT-MESSAGE PAGES"; exit 1
-fi
-echo "  html/: no direct-message pages"
 
 say "done - $SITE"

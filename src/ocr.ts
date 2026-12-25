@@ -18,13 +18,13 @@ const execFileAsync = promisify(execFile);
  */
 
 /** One reading per line: `{"id":"F01…","text":"…"}`. Append-only. */
-export interface OcrRecord {
+interface OcrRecord {
   id: string;
   text: string;
 }
 
 /** What the reader has, as far as the build is concerned. */
-export type OcrCache = Map<string, string>;
+type OcrCache = Map<string, string>;
 
 /**
  * Channel kinds whose pictures may be read and indexed.
@@ -56,7 +56,7 @@ export const MIN_WORD_CONFIDENCE = 60;
  * Fewer characters than this is not a reading. A lone "l" or "I1" from a
  * photograph would make the picture match queries it has nothing to do with.
  */
-export const MIN_TEXT_LENGTH = 12;
+const MIN_TEXT_LENGTH = 12;
 
 /**
  * Reduce Tesseract's TSV output to the words worth indexing.
@@ -89,7 +89,7 @@ export function parseTesseractTsv(tsv: string): string {
 }
 
 /** Reads one picture. Injectable, so the rest runs without Tesseract. */
-export type OcrReader = (imagePath: string) => Promise<string>;
+type OcrReader = (imagePath: string) => Promise<string>;
 
 /**
  * Tesseract as a child process.
@@ -181,7 +181,7 @@ export interface OcrCandidate {
   size?: number;
 }
 
-export interface OcrRunResult {
+interface OcrRunResult {
   read: number;
   empty: number;
   failed: number;

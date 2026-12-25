@@ -13,7 +13,7 @@
  * messages a reader may see is worth testing.
  */
 
-export interface SearchRequest {
+interface SearchRequest {
   query: string;
   channel?: string;
   /**
@@ -42,7 +42,7 @@ export interface SearchRequest {
   media?: boolean;
 }
 
-export interface SearchSql {
+interface SearchSql {
   sql: string;
   params: Array<string | number>;
 }
@@ -313,7 +313,7 @@ const FILE_COLUMNS = `f.id id, f.channel_id c, f.user_id u, f.timestamp t,
       f.filetype filetype, f.mimetype mimetype, f.filename filename,
       f.is_image is_image, m.message m_text`;
 
-export interface MediaRequest {
+interface MediaRequest {
   channel?: string;
   user?: string;
   /** Epoch seconds; files posted at or after this moment. */

@@ -1,7 +1,6 @@
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import fs from "fs-extra";
 import path from "path";
-import { fileURLToPath } from "url";
 
 import { EMOJIS_DIR } from "./config.js";
 import { splitEmoji } from "./emoji-render.js";
@@ -27,6 +26,15 @@ describe("splitEmoji()", () => {
       { kind: "text", text: "no 🎉 sitten" },
     ]);
   });
+
+  it.each(["constructor", "valueof", "__proto__"])(
+    "leaves :%s: as typed, though every object has one",
+    (name) => {
+      expect(splitEmoji(`:${name}:`, INDEX)).toEqual([
+        { kind: "text", text: `:${name}:` },
+      ]);
+    },
+  );
 
   it("leaves a shortcode nothing was downloaded for exactly as typed", () => {
     // Better the shortcode than an empty box: the text still says what was

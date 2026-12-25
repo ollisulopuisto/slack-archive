@@ -18,7 +18,7 @@ import { MonthPage, monthsToPages } from "./calendar-nav.js";
  * contiguous, so a chunk is one byte range, and a worker can read a megabyte
  * instead of a third of a gigabyte.
  */
-export interface ChunkPlan {
+interface ChunkPlan {
   index: number;
   span: ElementSpan;
   /** The oldest message on the chunk: what the permalink index records. */
@@ -30,7 +30,7 @@ export interface ChunkPlan {
 }
 
 /** Same structure as ChunkPlan, used for static HTML page fallback. */
-export type PagePlan = ChunkPlan;
+type PagePlan = ChunkPlan;
 
 export interface ChannelPlan {
   channelId: string;
@@ -41,7 +41,7 @@ export interface ChannelPlan {
   months: Array<MonthPage>;
 }
 
-export interface PlanOptions {
+interface PlanOptions {
   chunkSize: number;
   /** How a timestamp is written in the pagination control. */
   formatTimestamp: (message: { ts?: string }) => string;

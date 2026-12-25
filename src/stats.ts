@@ -3,7 +3,7 @@ import { UserNames } from "./user-names.js";
 import { UserAvatars } from "./user-avatars.js";
 
 /** A channel somebody posted in, and how much. */
-export interface ChannelUse {
+interface ChannelUse {
   id: string;
   name: string;
   messages: number;
@@ -174,7 +174,7 @@ function addToCube(cube: DayHourCube, day: string, hour: number) {
  * messages do not need to be in memory at once to be counted, and the caller
  * already holds one channel's worth.
  */
-export interface StatsOptions {
+interface StatsOptions {
   /** The workspace's own emoji, by name. Everything else is Slack's. */
   customEmoji?: Set<string>;
   /** Users the workspace marks as bots or app users. */
@@ -403,7 +403,7 @@ export function createStats({ customEmoji, bots }: StatsOptions = {}) {
   };
 }
 
-export type ProfileEventKind =
+type ProfileEventKind =
   "name" | "avatar" | "joined" | "first-message" | "last-message";
 
 export interface ProfileEvent {

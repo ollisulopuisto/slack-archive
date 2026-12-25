@@ -7,7 +7,7 @@ import { EMOJIS_DIR, NO_SLACK_CONNECT } from "./config.js";
 import { urlFileExtension } from "./archived-files.js";
 import { downloadURL } from "./download-files.js";
 import { EmojiIndex } from "./emoji-render.js";
-import { ArchiveMessage, Emojis } from "./interfaces.js";
+import { Emojis } from "./interfaces.js";
 import { getWebClient } from "./web-client.js";
 
 const require = createRequire(import.meta.url);
@@ -58,7 +58,8 @@ function getUnicodeEmoji() {
     return _unicodeEmoji;
   }
 
-  _unicodeEmoji = {};
+  // No prototype: a message can say :constructor:, and a plain object has one.
+  _unicodeEmoji = Object.create(null) as Record<string, string>;
   for (const emoji of emojiData) {
     const names =
       (emoji.short_names as string[]) ||
@@ -242,32 +243,7 @@ export async function downloadEmojiList(): Promise<Emojis> {
   }
 }
 
-export async function downloadEmoji(
-  name: string,
-  url: string,
-  emojis: Emojis,
-): Promise<void> {
-  // Alias?
-  if (url.startsWith("alias:")) {
-    const alias = getEmojiAlias(url);
-
-    if (!emojis[alias]) {
-      console.warn(
-        `Found emoji alias ${alias}, which does not exist in master emoji list`,
-      );
-      return;
-    } else {
-      return downloadEmoji(alias, emojis[alias], emojis);
-    }
-  }
-
-  const extension = urlFileExtension(url);
-  const filePath = getEmojiFilePath(name, extension);
-
-  await downloadURL(url, filePath!);
-}
-
-export function getEmojiAlias(name: string): string {
+function getEmojiAlias(name: string): string {
   // Ugh regex methods - this should turn "alias:hi-bob" into "hi-bob"
   const alias = [...name.matchAll(/alias:(.*)/g)][0][1]!;
   return alias!;

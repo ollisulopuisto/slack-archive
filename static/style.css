@@ -226,10 +226,6 @@ video {
   flex-shrink: 0;
 }
 
-.message-gutter > .message-gutter {
-  /** i.e. replies in thread. Just here to be easily findable */
-}
-
 /* ==========================================================================
    The channel entry page (channelId.html)
    --------------------------------------------------------------------------
@@ -534,7 +530,6 @@ video {
    than being the light value inverted.
    --------------------------------------------------------------------------- */
 :root {
-  --viz-surface: var(--surface);
   --viz-series: #4a3aa7;
   --viz-series-soft: #4a3aa71f;
   --viz-axis: var(--line);
@@ -1220,20 +1215,6 @@ table.timeline,
 
 .ResetFilters:hover {
   background: var(--surface-sunken);
-}
-
-.ResultsMeta {
-  max-width: 900px;
-  margin: 0 auto 12px;
-  color: var(--ink-muted);
-  font-size: 13px;
-  text-align: left;
-}
-
-.SearchStatus {
-  max-width: 900px;
-  margin: 20px auto;
-  color: var(--ink-muted);
 }
 
 mark.search-highlight {
@@ -2181,7 +2162,6 @@ mark.search-highlight {
 /* Nothing in a message may push the page sideways: not a long URL, not a
    pasted table, not a word in German. */
 .text,
-.text p,
 .text blockquote {
   overflow-wrap: anywhere;
 }

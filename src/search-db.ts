@@ -11,7 +11,7 @@ import sqliteWasm from "node-sqlite3-wasm";
 
 const { Database } = sqliteWasm;
 
-export type SearchDatabase = InstanceType<typeof Database>;
+type SearchDatabase = InstanceType<typeof Database>;
 
 import { filterResultsByPhrases, parseSearchQuery } from "./search-query.js";
 import { ChannelKind } from "./interfaces.js";
@@ -26,7 +26,7 @@ import { isOcrAllowedKind } from "./ocr.js";
 // Node's own `node:sqlite` is built without it on the official binaries, and
 // this archive is nothing but full-text search.
 
-export interface SearchDbChannel {
+interface SearchDbChannel {
   /** User ids in the conversation, when the archive has recorded them. */
   members?: Array<string>;
   id: string;
@@ -40,7 +40,7 @@ export interface SearchDbChannel {
   isArchived?: boolean;
 }
 
-export interface SearchDbFile {
+interface SearchDbFile {
   id?: string;
   name?: string;
   title?: string;
@@ -55,7 +55,7 @@ export interface SearchDbFile {
   ocr?: string;
 }
 
-export interface SearchDbReaction {
+interface SearchDbReaction {
   name?: string;
   /** How many reacted, per Slack. Authoritative even when `users` is short. */
   count?: number;
@@ -142,7 +142,7 @@ function indexableText(
   return { message: message.m || "", attached: attached.join(" ") };
 }
 
-export interface SearchDbInput {
+interface SearchDbInput {
   /**
    * Channel id -> each page's OLDEST timestamp, newest page first.
    *
@@ -165,7 +165,7 @@ export interface SearchDbInput {
   recentCutoff?: number;
 }
 
-export interface SearchDbResult {
+interface SearchDbResult {
   /** Timestamp */
   t: string;
   /** Parent timestamp on a thread reply, so a caller can link it. */

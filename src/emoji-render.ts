@@ -26,7 +26,7 @@
  * digits either side are the only evidence that it is a time, so a shortcode
  * is one only when it is not glued to a word or a number.
  */
-export const SHORTCODE_SOURCE =
+const SHORTCODE_SOURCE =
   "(?<!\\w)(:([a-z0-9_+'-]+(?:::skin-tone-[2-6])*):)(?!\\w)";
 
 /** A fresh regex every time: a shared /g one carries its lastIndex along. */
@@ -48,8 +48,13 @@ export interface EmojiIndex {
 }
 
 /** A run of ordinary text, or one emoji found in it. */
-export type EmojiPart =
-  { kind: "text"; text: string } | { kind: "image"; name: string; ref: string };
+type EmojiPart =
+  | { kind: "text"; text: string }
+  | { kind: "image"; name: string; ref: string };
+
+/** Not `index[name]`: a message can say :constructor:, and objects have one. */
+const hasOwn = (index: object, name: string) =>
+  Object.prototype.hasOwnProperty.call(index, name);
 
 /**
  * A line split into text and the emoji in it, in the order they were typed.
@@ -71,7 +76,8 @@ export function splitEmoji(text: string, index: EmojiIndex): Array<EmojiPart> {
 
   while ((match = pattern.exec(text)) !== null) {
     const name = match[2].toLowerCase();
-    const ref = unicode[name] ? undefined : custom[name];
+    const character = hasOwn(unicode, name) ? unicode[name] : undefined;
+    const ref = !character && hasOwn(custom, name) ? custom[name] : undefined;
 
     plain += text.slice(last, match.index);
     last = match.index + match[0].length;
@@ -81,7 +87,7 @@ export function splitEmoji(text: string, index: EmojiIndex): Array<EmojiPart> {
       plain = "";
       parts.push({ kind: "image", name, ref });
     } else {
-      plain += unicode[name] || match[0];
+      plain += character || match[0];
     }
   }
 

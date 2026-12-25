@@ -23,7 +23,3 @@ export interface ChunkData {
 export function serializeChunk(chunk: ChunkData): string {
   return JSON.stringify(chunk);
 }
-
-export function deserializeChunk(json: string): ChunkData {
-  return JSON.parse(json);
-}

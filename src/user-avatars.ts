@@ -12,7 +12,7 @@ import { ArchiveMessage } from "./interfaces.js";
  * dates come free and the pictures are still fetchable. Across this archive
  * that is 212 avatars for 13 people, one of them 81 changes deep.
  */
-export interface UserAvatar {
+interface UserAvatar {
   /** The date Slack put in the URL, YYYY-MM-DD. Identity, not just metadata. */
   date: string;
   url: string;

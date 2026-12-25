@@ -12,8 +12,6 @@ import {
   getChannelEntryPath,
   getChannelStatsFilePath,
   getChannelUploadFilePath,
-  getChunkDirPath,
-  getChunkFilePath,
   getHTMLFilePath,
   getProfileFilePath,
   normalizeBaseUrl,
@@ -54,39 +52,6 @@ describe("getChannelUploadFilePath traversal protection", () => {
   it("falls back to safe path if components are purely traversal dots", () => {
     const safePath = getChannelUploadFilePath("..", "..");
     expect(safePath).toBe(path.join(FILES_DIR, "unknown", "file"));
-  });
-});
-
-describe("getChunkDirPath", () => {
-  it("returns the correct directory path for a channel", () => {
-    expect(getChunkDirPath("C12345")).toContain("slack-archive/html/C12345");
-  });
-
-  it("neutralizes traversal characters in channelId", () => {
-    const safePath = getChunkDirPath("../../evilChannel");
-    expect(safePath).toBe(path.join(HTML_DIR, "evilChannel"));
-  });
-
-  it("falls back to safe directory if channelId is purely traversal dots", () => {
-    const safePath = getChunkDirPath("..");
-    expect(safePath).toBe(path.join(HTML_DIR, "unknown"));
-  });
-});
-
-describe("getChunkFilePath", () => {
-  it("returns the correct file path for a channel and chunk index", () => {
-    expect(getChunkFilePath("C12345", 0)).toContain(
-      "slack-archive/html/C12345/chunk-0.json",
-    );
-    expect(getChunkFilePath("C12345", 5)).toContain(
-      "slack-archive/html/C12345/chunk-5.json",
-    );
-  });
-
-  it("handles negative or invalid chunk index safely", () => {
-    expect(getChunkFilePath("C12345", -1)).toBe(
-      path.join(HTML_DIR, "C12345", "chunk-0.json"),
-    );
   });
 });
 

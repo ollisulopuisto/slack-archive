@@ -21,7 +21,7 @@ export interface MonthPage {
   oldestTs?: string;
 }
 
-export interface YearMonths {
+interface YearMonths {
   year: string;
   months: Array<MonthPage & { label: string }>;
 }

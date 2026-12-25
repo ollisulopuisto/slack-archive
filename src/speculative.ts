@@ -15,7 +15,7 @@ import { MonthEstimate } from "./estimate.js";
  * least has seasonality behind it, and it is labelled as speculation for the
  * same reason.
  */
-export interface SpeculativeTotals {
+interface SpeculativeTotals {
   messages: number;
   reactions: number;
   missingMessages: number;
@@ -66,25 +66,6 @@ export function estimatesByYear(
 }
 
 /**
- * One person's (or channel's) share of what is missing.
- *
- * Their share of the archive, applied to the estimate. It assumes the people
- * who were talking before a gap were the people talking during it, which is a
- * weaker assumption than the seasonal one behind the total - so it is offered
- * on the same toggle and never on its own, and the totals it produces are
- * labelled as estimates like everything else here.
- */
-export function shareOfMissing(
-  theirs: number,
-  everyone: number,
-  missing: number,
-): number {
-  if (everyone <= 0 || missing <= 0) return 0;
-
-  return Math.round(missing * (theirs / everyone));
-}
-
-/**
  * Somebody's share of the missing days, with the interval carried through.
  *
  * The share itself is treated as exact - if you wrote a tenth of the archive,
@@ -92,6 +73,10 @@ export function shareOfMissing(
  * comes entirely from the total, which is where it was actually measured. That
  * UNDERSTATES the real spread, because the share is a guess too; it is the
  * honest half of the uncertainty rather than an invented whole.
+ *
+ * It also assumes the people who were talking before a gap were the people
+ * talking during it, which is a weaker assumption than the seasonal one behind
+ * the total - so it is offered on the same toggle and never on its own.
  */
 export function shareOfRange(
   theirs: number,

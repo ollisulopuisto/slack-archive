@@ -23,7 +23,7 @@ import {
   parseKinds,
 } from "./archive-reader.js";
 
-export const MCP_HELP = `Usage: slack-archive mcp [options]
+const MCP_HELP = `Usage: slack-archive mcp [options]
 
 Serve a finished archive to an assistant over MCP (stdio), read only.
 
@@ -53,7 +53,7 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "a date as YYYY-MM-DD");
 const limit = (max: number, byDefault: number) =>
   z.number().int().min(1).max(max).default(byDefault);
 
-export function createMcpServer(reader: ArchiveReader, version: string) {
+function createMcpServer(reader: ArchiveReader, version: string) {
   const server = new McpServer(
     { name: "slack-archive", version },
     { instructions: INSTRUCTIONS },

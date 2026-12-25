@@ -20,7 +20,7 @@ import { ArchiveMessage, User, Users } from "./interfaces.js";
  * for a joke twice a month. `real` is the real-name field, which in this
  * workspace is another joke field, but is still not a nick.
  */
-export type NameKind = "display" | "handle" | "real";
+type NameKind = "display" | "handle" | "real";
 
 export interface UserName {
   nick: string;
@@ -39,7 +39,7 @@ export interface UserName {
 
 export type UserNames = Record<string, Array<UserName>>;
 
-export type NameSource = "attachment" | "mention" | "profile" | "username";
+type NameSource = "attachment" | "mention" | "profile" | "username";
 
 export interface NameSighting {
   userId: string;
@@ -327,7 +327,7 @@ export function recordNames(
   return merged;
 }
 
-export interface NameHistoryEntry {
+interface NameHistoryEntry {
   userId: string;
   names: Array<UserName>;
 }
