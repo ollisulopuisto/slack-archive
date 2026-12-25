@@ -9,13 +9,14 @@ const defaultOptions: RetryOptions = {
 
 export async function retry<T>(
   options: Partial<RetryOptions>,
-  operation: () => T,
+  operation: () => T | Promise<T>,
   attempt = 0,
 ): Promise<T> {
   let mergedOptions = { ...defaultOptions, ...options };
 
   try {
-    return operation();
+    // Awaited here, or an operation that fails later is not tried again.
+    return await operation();
   } catch (error) {
     if (attempt >= mergedOptions.retries) {
       throw error;

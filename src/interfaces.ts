@@ -116,6 +116,12 @@ export interface SlackArchiveChannelData {
    * file stubs, then return to incremental fetches on later runs.
    */
   backfilledAt?: string;
+  /**
+   * When this channel's recent messages were last read again for what came
+   * after them. Without it the first time reaches back as far as Slack's free
+   * plan does, since everything before then was archived once and left.
+   */
+  refreshedAt?: string;
 }
 
 export interface SlackArchiveData {

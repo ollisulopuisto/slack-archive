@@ -1,4 +1,5 @@
 import path from "path";
+import { inspect } from "util";
 import { uniqBy } from "lodash-es";
 import inquirer from "inquirer";
 import fs from "fs-extra";
@@ -23,11 +24,13 @@ import {
   NO_SLACK_CONNECT,
   NO_FILE_DOWNLOAD,
   BACKFILL,
+  REFRESH_DAYS,
   EXCLUDE_CHANNELS,
   TIMEZONE,
 } from "./config.js";
 import { useTimezone } from "./timezone.js";
 import {
+  DAY,
   downloadExtras,
   downloadMessages,
   sortBySlackTs,
@@ -39,7 +42,7 @@ import {
 } from "./create-html.js";
 import { createBackup, deleteBackup, deleteOlderBackups } from "./backup.js";
 import { emptyArchive } from "./empty-archive.js";
-import { redactToken } from "./secrets.js";
+import { redactToken, withoutTokens } from "./secrets.js";
 import { isValid, parseISO } from "date-fns";
 import { createSearch } from "./search.js";
 import { write, writeAndMerge, writeJsonArray } from "./data-write.js";
@@ -78,6 +81,14 @@ import { authTest } from "./web-client.js";
 import { User, Channel, SlackArchiveChannelData } from "./interfaces.js";
 
 const { prompt } = inquirer;
+
+/** What Slack still shows a workspace that does not pay. */
+const FREE_PLAN_DAYS = 90;
+/**
+ * A thread with a reply this recent is read again for reactions to its
+ * replies. One request each, so not a month of them.
+ */
+const THREAD_DAYS = 3;
 
 async function selectMergeFiles(): Promise<boolean> {
   const defaultResponse = true;
@@ -615,12 +626,17 @@ async function main() {
         continue;
       }
 
+      const refreshDays =
+        channelState.refreshedAt || REFRESH_DAYS === 0
+          ? REFRESH_DAYS
+          : Math.max(REFRESH_DAYS, FREE_PLAN_DAYS);
+
       // Download messages & users
       const downloadData = await downloadMessages(
         channel,
         i,
         selectedChannels.length,
-        { backfill: needsBackfill },
+        { backfill: needsBackfill, refreshDays },
       );
 
       if (downloadData.skippedError) {
@@ -632,6 +648,11 @@ async function main() {
       let result = downloadData.messages;
       const extrasResult = await downloadExtras(channel, result, users, {
         backfill: needsBackfill,
+        threadsSince:
+          REFRESH_DAYS === 0
+            ? undefined
+            : downloadData.newestBefore -
+              (channelState.refreshedAt ? THREAD_DAYS : refreshDays) * DAY,
       });
       newMessages[channel.id] = downloadData.new + extrasResult.changedThreads;
       await downloadAvatars();
@@ -664,6 +685,9 @@ async function main() {
         channelState.fullyDownloaded = true;
       }
       channelState.messages = result.length;
+      if (extrasResult.allThreadsCompleted) {
+        channelState.refreshedAt = new Date().toISOString();
+      }
       if (
         needsBackfill &&
         downloadData.completed &&
@@ -682,4 +706,7 @@ async function main() {
   }
 }
 
-main();
+main().catch((error) => {
+  console.error(withoutTokens(inspect(error)));
+  process.exit(1);
+});

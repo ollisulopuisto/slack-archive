@@ -63,6 +63,9 @@ slack-archive --bot
 --force-html-generation:    Force regeneration of HTML files. Useful after slack-archive upgrades.
 --backfill:                 Force a full-history sweep (oldest: 0) on every channel even if
                             slack-archive.json already records backfilledAt for it.
+--refresh-days <n>          How many days back every run reads again, for the replies,
+                            reactions and edits that came after a message was
+                            archived. Default 30; 0 only asks for new messages.
 --html-exclude-kinds        Channel kinds to leave out of the HTML entirely,
                             e.g. im,mpim,private. Filters the pages and the
                             statistics behind them, not just the pages.
@@ -299,10 +302,27 @@ scripts/publish.sh --archive /path/to/slack-archive \
 
 It stages only the channels the site publishes, so there is nothing for a wrong
 rsync line to send; copies avatars and emoji before the render, because the
-renderer will only link an emoji whose file it can see; runs six checks and
+renderer will only link an emoji whose file it can see; runs its checks and
 uploads nothing unless all of them pass; and then reads the web root over ssh
-to assert that `data/` holds `search.js` and nothing else. Every other check
+to assert that `data/` holds `search.db` and nothing else. Every other check
 reads the tree it built. That last one reads what a browser could fetch.
+
+#### Limiting the key
+
+The key that publishes sits on the machine that runs every night. Without a
+limit it is a shell on the web host. `scripts/publish-gate.sh` is that limit:
+install it on the web host, owned by root and outside the web root, and name it
+as the only thing the key may do, on the key's line in `authorized_keys`:
+
+```
+command="/usr/local/bin/publish-gate.sh /var/www/archive",restrict ssh-ed25519 AAAA...
+```
+
+The path is the one after the colon in `--site`. The key can then upload into
+that directory, and run the clean-up and the check `publish.sh` ends with, and
+nothing else: not read a file back, not write a link, not reach another
+directory. `publish.sh` works the same with and without it. A version older than
+26.12.25.267 does not get through the gate, so upgrade the image first.
 
 `--exclude-kinds`, `--start-channel`, `--work`, `--node`, `--repo`,
 `--ssh-key`, `--known-hosts` and `--dry-run` are there so nothing about one

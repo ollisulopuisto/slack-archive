@@ -64,6 +64,16 @@ export const FORCE_HTML_GENERATION = findCliParameter(
   "--force-html-generation",
 );
 export const BACKFILL = findCliParameter("--backfill");
+
+/**
+ * How many days back every run reads again, for the reactions, replies and
+ * edits that came after a message was archived.
+ *
+ * Two hundred messages to a request, so a month of a busy channel is a few
+ * requests. Longer costs more of them and finds less: 0 only ever asks for new
+ * messages.
+ */
+export const REFRESH_DAYS = getNumberCliParameter("--refresh-days", 30);
 export const EXCLUDE_CHANNELS = getCliParameter("--exclude-channels");
 
 /**

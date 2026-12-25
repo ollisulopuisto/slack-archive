@@ -108,6 +108,66 @@ describe("mergeFiles and mergeMessage", () => {
     expect(files).toEqual(oldFiles);
   });
 
+  it("keeps what a deleted message said, and lets its thread go on", () => {
+    const { message, changed } = mergeMessage(
+      {
+        ts: "1650000000.000100",
+        user: "U1",
+        text: "alkuperäinen",
+        reactions: [{ name: "tada", count: 1 }],
+        reply_count: 1,
+        replies: [{ ts: "1650000010.000200", text: "eka" }],
+      },
+      {
+        ts: "1650000000.000100",
+        user: "USLACKBOT",
+        subtype: "tombstone",
+        text: "This message was deleted.",
+        reply_count: 2,
+        latest_reply: "1650000020.000200",
+      },
+    );
+
+    expect(message).toMatchObject({
+      user: "U1",
+      text: "alkuperäinen",
+      reactions: [{ name: "tada", count: 1 }],
+      reply_count: 2,
+      latest_reply: "1650000020.000200",
+    });
+    expect(message.subtype).toBeUndefined();
+    expect(changed).toBe(true);
+  });
+
+  it("drops a reaction that was taken back", () => {
+    const old = {
+      ts: "1650000000.000100",
+      text: "moi",
+      reactions: [{ name: "tada", count: 1 }],
+    };
+
+    const { message, changed } = mergeMessage(old, { ts: old.ts, text: "moi" });
+
+    expect(message).not.toHaveProperty("reactions");
+    expect(changed).toBe(true);
+  });
+
+  it("does not call a message changed when nothing about it is", () => {
+    const old = {
+      ts: "1650000000.000100",
+      text: "moi",
+      reactions: [
+        { name: "tada", count: 1 },
+        { name: "wave", count: 2 },
+      ],
+    };
+
+    expect(
+      mergeMessage(old, { ...old, reactions: [...old.reactions].reverse() })
+        .changed,
+    ).toBe(false);
+  });
+
   it("detects hidden files across message lists", () => {
     expect(
       hasHiddenFiles([{ ts: "1.0", files: [{ id: "F1", mode: "hidden_by_limit" }] }]),

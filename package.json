@@ -1,6 +1,6 @@
 {
   "name": "slack-archive",
-  "version": "26.12.24+266",
+  "version": "26.12.25+267",
   "description": "Create static HTML archives for your Slack workspaces",
   "scripts": {
     "prettier": "npx prettier --write src/*",

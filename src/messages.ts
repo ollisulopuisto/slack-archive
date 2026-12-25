@@ -4,6 +4,7 @@ import ora from "ora";
 import { isHiddenFile } from "./archived-files.js";
 import { Channel, ArchiveMessage, Message, Users } from "./interfaces.js";
 import { getMessages, messagesCache } from "./data-load.js";
+import { slackErrorCode } from "./slack-errors.js";
 import { isThread } from "./threads.js";
 import { downloadUser } from "./users.js";
 import { getWebClient } from "./web-client.js";
@@ -26,11 +27,6 @@ const INACCESSIBLE_THREAD_ERRORS = new Set([
   ...INACCESSIBLE_CHANNEL_ERRORS,
   "thread_not_found",
 ]);
-
-function slackErrorCode(error: unknown): string | undefined {
-  const code = (error as any)?.data?.error;
-  return typeof code === "string" ? code : undefined;
-}
 
 export function isInaccessibleChannelError(error: unknown): boolean {
   const code = slackErrorCode(error);
@@ -156,6 +152,18 @@ export function mergeFiles(
   return { files: merged, upgradedHidden };
 }
 
+/** What Slack leaves where the message that started a thread was deleted. */
+const isTombstone = (message: ArchiveMessage) =>
+  message.subtype === "tombstone";
+
+/** Everybody's reactions as one comparable value, whatever order they are in. */
+function reactionKey(message: ArchiveMessage): string {
+  return (message.reactions || [])
+    .map(({ name, count }) => `${name} ${count}`)
+    .sort()
+    .join("\n");
+}
+
 export function mergeMessage(
   oldMsg: ArchiveMessage,
   freshMsg: ArchiveMessage,
@@ -164,6 +172,17 @@ export function mergeMessage(
   const replyCountGrew =
     (freshMsg.reply_count || 0) >
     Math.max(oldMsg.reply_count || 0, oldMsg.replies?.length || 0);
+
+  // What is archived stays archived. A deleted message without a thread simply
+  // stops being listed; one with a thread comes back as "This message was
+  // deleted", which must not be taken for its new text. Its thread goes on.
+  if (isTombstone(freshMsg) && !isTombstone(oldMsg)) {
+    const { reply_count, latest_reply } = freshMsg;
+    return {
+      message: { ...oldMsg, reply_count, latest_reply },
+      changed: replyCountGrew,
+    };
+  }
 
   const merged: ArchiveMessage = {
     ...oldMsg,
@@ -174,6 +193,11 @@ export function mergeMessage(
     merged.files = files;
   }
 
+  // Slack leaves the field out when the last reaction is taken back.
+  if (freshMsg.reactions === undefined) {
+    delete merged.reactions;
+  }
+
   // `conversations.history` omits thread replies; preserve what is already on disk.
   if (oldMsg.replies !== undefined && freshMsg.replies === undefined) {
     merged.replies = oldMsg.replies;
@@ -181,7 +205,11 @@ export function mergeMessage(
 
   return {
     message: merged,
-    changed: upgradedHidden || replyCountGrew,
+    changed:
+      upgradedHidden ||
+      replyCountGrew ||
+      (oldMsg.text || "") !== (freshMsg.text || "") ||
+      reactionKey(oldMsg) !== reactionKey(freshMsg),
   };
 }
 
@@ -236,13 +264,32 @@ export function createMessageMerger(existing: Array<ArchiveMessage>) {
 
 interface DownloadMessagesOptions {
   backfill?: boolean;
+  /**
+   * How many days before the newest archived message to read again.
+   *
+   * A message is not finished when it is posted. People react to it and answer
+   * it for days, and Slack only says so on the message itself - a run that
+   * asks for what is newer than the newest message never hears of it.
+   */
+  refreshDays?: number;
+  /** Read every thread again that has had a reply since this moment. */
+  threadsSince?: number;
 }
+
+export const DAY = 24 * 60 * 60;
 
 interface DownloadMessagesResult {
   messages: Array<ArchiveMessage>;
   new: number;
+  /** The newest message there was before this, in epoch seconds, or 0. */
+  newestBefore: number;
   completed: boolean;
   skippedError?: string;
+}
+
+/** The newest message archived so far, in epoch seconds, or 0. */
+function newestArchived(messages: Array<ArchiveMessage>): number {
+  return Number.parseInt(messages[0]?.ts || "0", 10) || 0;
 }
 
 export async function downloadMessages(
@@ -253,15 +300,15 @@ export async function downloadMessages(
 ): Promise<DownloadMessagesResult> {
   if (!channel.id) {
     console.warn(`Channel without id`, channel);
-    return { messages: [], new: 0, completed: true };
+    return { messages: [], new: 0, newestBefore: 0, completed: true };
   }
 
   const existing = await getMessages(channel.id);
   const backfill = !!options.backfill;
-  const oldest =
-    !backfill && existing.length > 0
-      ? parseInt(existing[0].ts || "0", 10)
-      : 0;
+  const newestBefore = newestArchived(existing);
+  const oldest = backfill
+    ? 0
+    : Math.max(0, newestBefore - (options.refreshDays ?? 0) * DAY);
   const name =
     channel.name ||
     channel.id ||
@@ -302,6 +349,7 @@ export async function downloadMessages(
       return {
         messages: existing,
         new: 0,
+        newestBefore,
         completed: false,
         skippedError: code,
       };
@@ -325,6 +373,7 @@ export async function downloadMessages(
   return {
     messages,
     new: changed,
+    newestBefore,
     completed: true,
   };
 }
@@ -354,19 +403,22 @@ async function downloadRepliesWithStats(
 
   const needsHiddenRefresh =
     !!options.backfill && hasHiddenFiles(existingReplies);
+  const latest = message.latest_reply as string | undefined;
+  const lastArchived = existingReplies[existingReplies.length - 1]?.ts;
 
-  // Do we already have all replies with no free-plan file stubs to unlock?
-  if (
-    existingReplies.length >= message.reply_count &&
-    !needsHiddenRefresh
-  ) {
+  // Both, because neither is enough. The count goes down when somebody deletes
+  // a reply, which hides a new one from it; and the parent says nothing at all
+  // about reactions to a reply, so a thread that is still going is read again.
+  const hasGrown =
+    message.reply_count > existingReplies.length ||
+    (!!latest && compareSlackTs(latest, lastArchived) > 0);
+  const isRecent =
+    options.threadsSince !== undefined &&
+    Number(latest ?? lastArchived ?? 0) >= options.threadsSince;
+
+  if (!hasGrown && !isRecent && !needsHiddenRefresh) {
     return { replies: existingReplies, changed: 0, completed: true };
   }
-
-  const oldest =
-    options.backfill || needsHiddenRefresh || existingReplies.length === 0
-      ? "0"
-      : existingReplies[existingReplies.length - 1].ts;
 
   const merger = createMessageMerger(existingReplies);
 
@@ -374,7 +426,7 @@ async function downloadRepliesWithStats(
     for await (const page of getWebClient().paginate("conversations.replies", {
       channel: channel.id,
       ts: message.ts,
-      oldest,
+      oldest: "0",
       limit: 200,
     })) {
       const pageMessages = (((page as any).messages || []) as ArchiveMessage[])

@@ -1,5 +1,6 @@
 import path from "path";
 
+import { slackErrorCode } from "./slack-errors.js";
 import { getWebClient } from "./web-client.js";
 import { Message, User, Users } from "./interfaces.js";
 import { getAvatarFilePath } from "./config.js";
@@ -8,9 +9,9 @@ import { downloadURL } from "./download-files.js";
 import ora from "ora";
 
 // We'll redownload users every run, but only once per user
-// To keep track, we'll keep the ids in this array
-const usersRefetchedThisRun: Array<string> = [];
-const avatarsRefetchedThisRun: Array<string> = [];
+// To keep track, we'll keep the ids in these sets
+const usersRefetchedThisRun = new Set<string>();
+const avatarsRefetchedThisRun = new Set<string>();
 
 export async function downloadUser(
   item: Message | any,
@@ -18,23 +19,29 @@ export async function downloadUser(
 ): Promise<User | null> {
   if (!item.user) return null;
 
-  // If we already have this user *and* downloaded them before,
-  // return cached version
-  if (users[item.user] && usersRefetchedThisRun.includes(item.user))
-    return users[item.user];
+  // Asked already, whatever the answer was. This is called for every message
+  // in the archive.
+  if (usersRefetchedThisRun.has(item.user)) return users[item.user] || null;
+  usersRefetchedThisRun.add(item.user);
 
   const spinner = ora(`Downloading info for user ${item.user}...`).start();
-  const user =
-    item.user === "U00"
-      ? ({} as User)
-      : (
-          await getWebClient().users.info({
-            user: item.user,
-          })
-        ).user;
+  let user: User | undefined;
+
+  try {
+    user =
+      item.user === "U00"
+        ? ({} as User)
+        : (await getWebClient().users.info({ user: item.user })).user;
+  } catch (error) {
+    // Somebody from another workspace, or an account that is gone altogether.
+    // Their messages are still worth archiving, and so is everybody else's.
+    const code = slackErrorCode(error);
+    if (code !== "user_not_found" && code !== "user_not_visible") throw error;
+    spinner.warn(`Slack does not say who ${item.user} is: ${code}`);
+    return users[item.user] || null;
+  }
 
   if (user) {
-    usersRefetchedThisRun.push(item.user);
     spinner.succeed(`Downloaded info for user ${item.user} (${user.name})`);
     return (users[item.user] = user);
   }
@@ -68,7 +75,7 @@ export async function downloadAllUsers(users: Users): Promise<number> {
         if (!user.id) continue;
         if (!users[user.id]) added++;
         users[user.id] = user;
-        usersRefetchedThisRun.push(user.id);
+        usersRefetchedThisRun.add(user.id);
       }
 
       cursor = response.response_metadata?.next_cursor || undefined;
@@ -105,7 +112,7 @@ export async function downloadAvatars() {
 }
 
 async function downloadAvatarForUser(user?: User | null) {
-  if (!user || !user.id || avatarsRefetchedThisRun.includes(user.id)) {
+  if (!user || !user.id || avatarsRefetchedThisRun.has(user.id)) {
     return;
   }
 
@@ -124,7 +131,7 @@ async function downloadAvatarForUser(user?: User | null) {
       authorize: false,
       force: true,
     });
-    avatarsRefetchedThisRun.push(user.id!);
+    avatarsRefetchedThisRun.add(user.id!);
   } catch (error) {
     console.warn(`Failed to download avatar for user ${user.id!}`, error);
   }
