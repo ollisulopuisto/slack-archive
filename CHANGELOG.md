@@ -7,6 +7,7 @@ All notable changes to this project will be documented in this file.
 ### Security
 - **A failed request to Slack printed the token into the run's log**: the error carried the whole request, `Authorization` header included, and nothing caught it. It no longer does, and whatever ends a run has any token in it made unusable before it is printed. **Look for `xoxp-` in old logs, and replace the token if it is there.**
 - **`scripts/publish-gate.sh` limits the publish key** to uploading into the web root and the two operations `publish.sh` ends with. Until it is installed, the key is a shell on the web host. See "Limiting the key" in the README.
+- **One message could stop the archive for good.** `:constructor:` in a message, or a few thousand asterisks in a row, ended the render, and every later one, since the message stays. The first is text now, and the second is shown as it was typed.
 
 ### Fixed
 - **Replies, reactions and edits that came after a message was archived were never archived.** Each run asked only for what was newer than the newest message it had, so a thread that went on the next day stopped at the first night. Every run now reads the last 30 days again (`--refresh-days`), and the first one 90, which is as far back as Slack's free plan shows. What is older than that is gone.

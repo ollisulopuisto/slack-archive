@@ -18,6 +18,22 @@ describe("escapeHtml", () => {
 });
 
 describe("renderMessageHtml", () => {
+  it.each(["constructor", "valueOf", "toString", "__proto__"])(
+    "leaves :%s: as typed, though every object has one",
+    (name) => {
+      expect(renderMessageHtml(`kuka kutsui :${name}: taas`, empty)).toBe(
+        `kuka kutsui :${name}: taas`,
+      );
+    },
+  );
+
+  it("shows a message the parser cannot take as it was typed", () => {
+    // Slack takes 40 000 characters, and the parser recurses for each of these.
+    const stars = "*".repeat(40_000);
+
+    expect(renderMessageHtml(`<b>${stars}`, empty)).toBe(`&lt;b&gt;${stars}`);
+  });
+
   it("does not keep raw HTML from a message", () => {
     // escapeHTML: false plus dangerouslySetInnerHTML meant any workspace
     // member could post an <img onerror> and run script in the archive.

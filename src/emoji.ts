@@ -58,7 +58,8 @@ function getUnicodeEmoji() {
     return _unicodeEmoji;
   }
 
-  _unicodeEmoji = {};
+  // No prototype: a message can say :constructor:, and a plain object has one.
+  _unicodeEmoji = Object.create(null) as Record<string, string>;
   for (const emoji of emojiData) {
     const names =
       (emoji.short_names as string[]) ||

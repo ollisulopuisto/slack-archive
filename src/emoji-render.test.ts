@@ -27,6 +27,15 @@ describe("splitEmoji()", () => {
     ]);
   });
 
+  it.each(["constructor", "valueof", "__proto__"])(
+    "leaves :%s: as typed, though every object has one",
+    (name) => {
+      expect(splitEmoji(`:${name}:`, INDEX)).toEqual([
+        { kind: "text", text: `:${name}:` },
+      ]);
+    },
+  );
+
   it("leaves a shortcode nothing was downloaded for exactly as typed", () => {
     // Better the shortcode than an empty box: the text still says what was
     // meant. The rendered pages do the same.
