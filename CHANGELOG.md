@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v26.12.25.268] - 2026-12-25
+
+### Fixed
+- **A run that crashed while building the search database stopped every run after it** with "database is locked", and nothing was published again. The next run clears what the crashed one left.
+- The notes on 26.12.25.267 said that late replies older than 90 days are gone. That is so on Slack's free plan. A workspace on a paid plan gets them all with one run of `--backfill`.
+
 ## [v26.12.25.267] - 2026-12-25
 
 ### Security

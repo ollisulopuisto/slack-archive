@@ -193,6 +193,25 @@ describe("buildSearchDatabase", () => {
     expect(fs.existsSync(dbPath)).toBe(true);
   });
 
+  it("builds over what a run that crashed left behind", async () => {
+    const crashed = path.join(dir, "crashed.db");
+    fs.writeFileSync(crashed, "half a database");
+    fs.writeFileSync(`${crashed}-journal`, "its journal");
+    fs.mkdirSync(`${crashed}.lock`);
+
+    await buildSearchDatabase(crashed, {
+      users: USERS,
+      channels: CHANNELS,
+      loadMessages: async (channelId) => MESSAGES[channelId] || [],
+      pages: PAGES,
+    });
+
+    const db = openSearchDatabase(crashed);
+    expect(countMessages(db)).toBeGreaterThan(0);
+    db.close();
+    expect(fs.existsSync(`${crashed}.lock`)).toBe(false);
+  });
+
   it("does not store a user who never appears in the indexed channels", async () => {
     // The published search.db used to hold every workspace member, so the
     // user dropdown named people who only ever DMed.

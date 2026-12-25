@@ -225,6 +225,11 @@ export async function buildSearchDatabase(
   // and a fresh file cannot inherit rows for messages that have since gone.
   await fs.ensureDir(path.dirname(dbPath));
   await fs.remove(dbPath);
+  // SQLite's lock here is a directory beside the file, and a run that crashes
+  // leaves it, and its journal, behind: every later run then ended at
+  // "database is locked". They belong to the file just removed.
+  await fs.remove(`${dbPath}.lock`);
+  await fs.remove(`${dbPath}-journal`);
 
   const db = openSearchDatabase(dbPath);
 
