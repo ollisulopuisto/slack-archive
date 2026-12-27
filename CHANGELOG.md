@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v26.12.27.270] - 2026-12-27
+
+### Added
+- **`nas-archive.sh` can tell somebody that a night failed, or never started.** It pings an address when everything worked, and the service behind it raises the alarm when no ping comes. See "Hearing about a night that failed" in the README. Copy the script to the NAS again to get it.
+
+### Fixed
+- An index that could not be shipped ended the nightly script before the attachments and the site were sent.
+
 ## [v26.12.27.269] - 2026-12-27
 
 ### Changed

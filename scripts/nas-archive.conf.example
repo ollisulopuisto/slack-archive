@@ -38,6 +38,13 @@ MEDIA_KNOWN_HOSTS=""
 # stays awake for the render.
 HEARTBEAT_URL_FILE="/root/.nas-heartbeat-url"
 
+# Optional, and the only way to hear of a night that failed or never started.
+# A URL in this file is fetched when everything worked, so the service behind
+# it (healthchecks.io, or anything else that expects a regular ping) raises the
+# alarm when it was not. The URL is a secret: anybody who has it can say that
+# all is well.
+PING_URL_FILE="/root/.slack-archive/ping-url"
+
 # Slack tokens live here as <workspace>, not in the archive tree. The archive
 # tree is often on a share; this directory must not be.
 TOKEN_DIR="/root/.slack-archive/tokens"

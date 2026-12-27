@@ -371,6 +371,25 @@ longer sits in the archive tree.
 
 A failed publish does not fail the run. The messages are on disk either way,
 and a non-zero exit would tell the scheduler the archive broke when it did not.
+What it does do is withhold the ping:
+
+#### Hearing about a night that failed
+
+A failed night is easy to miss: the site stays up and shows the day before.
+Nothing on the NAS can report the nights it was switched off either, so the
+alarm has to be somewhere else, and has to go off when it hears nothing.
+
+1. Make a check in a service that expects a regular ping, such as
+   [healthchecks.io](https://healthchecks.io): period one day, grace long enough
+   for a slow run.
+2. Put its URL, alone, in `/root/.slack-archive/ping-url` on the NAS
+   (`PING_URL_FILE` in the config), readable by root only.
+
+The script fetches the URL when the archive run and every configured step after
+it worked. Otherwise the log says `PING WITHHELD` and why, and `URL/fail` is
+told the same, which healthchecks.io turns into an alarm at once. Only the
+names of the failed steps are sent. A configured key that is missing counts as
+a failure; a step that is not configured does not.
 
 `scripts/prune-images.sh <pinned-image> [keep]` is the last step on its own,
 because it deletes things and so is worth testing: newest `keep` survive, the
