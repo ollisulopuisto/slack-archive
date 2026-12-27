@@ -280,6 +280,32 @@ describe("downloadMessages", () => {
     expect(result.new).toBe(0);
   });
 
+  it("warns about a channel Slack will not open, but not about Slackbot's", async () => {
+    vi.mocked(getMessages).mockResolvedValue([]);
+    vi.mocked(getWebClient).mockReturnValue({
+      paginate: async function* () {
+        throw slackPlatformError("channel_not_found");
+      },
+    } as any);
+    const printed = vi
+      .spyOn(process.stderr, "write")
+      .mockImplementation(() => true);
+    const output = async (channel: Channel) => {
+      printed.mockClear();
+      await downloadMessages(channel, 0, 1);
+      return printed.mock.calls.map(([text]) => String(text)).join("");
+    };
+
+    try {
+      expect(await output({ id: "D1", user: "U1" })).toContain("Skipping");
+      expect(await output({ id: "D2", user: "USLACKBOT" })).not.toContain(
+        "Skipping",
+      );
+    } finally {
+      printed.mockRestore();
+    }
+  });
+
   it("rethrows fatal authentication errors instead of treating them as skipped channels", async () => {
     vi.mocked(getMessages).mockResolvedValue([]);
     const paginate = vi.fn().mockImplementation(async function* () {

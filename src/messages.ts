@@ -343,9 +343,15 @@ export async function downloadMessages(
   } catch (error) {
     if (isInaccessibleChannelError(error)) {
       const code = slackErrorCode(error) || "inaccessible";
-      spinner.warn(
-        `Skipping channel ${i + 1}/${channelCount} (${name}): ${code} (keeping ${existing.length} archived messages)`,
-      );
+      // Slack lists everybody's conversation with Slackbot and then says there
+      // is no such channel. That is how it is, every night, not a problem.
+      if (channel.user === "USLACKBOT") {
+        spinner.stop();
+      } else {
+        spinner.warn(
+          `Skipping channel ${i + 1}/${channelCount} (${name}): ${code} (keeping ${existing.length} archived messages)`,
+        );
+      }
       return {
         messages: existing,
         new: 0,
