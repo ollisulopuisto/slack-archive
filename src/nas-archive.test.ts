@@ -62,7 +62,15 @@ describe("a run of nas-archive.sh", () => {
     fs.chmodSync(file, 0o755);
   }
 
-  function runScript(options: { archiveExit?: number; log?: string } = {}) {
+  function runScript(
+    options: {
+      archiveExit?: number;
+      log?: string;
+      ping?: string;
+      /** A piece of the command that is to fail. */
+      failing?: string;
+    } = {},
+  ) {
     const key = path.join(dir, "key");
     const conf = path.join(dir, "nas.conf");
     fs.writeFileSync(
@@ -73,6 +81,7 @@ RUN_AS="1000:1000"
 TIMEZONE="Europe/Helsinki"
 TOKEN_DIR="${dir}/tokens"
 HEARTBEAT_URL_FILE="${dir}/none"
+PING_URL_FILE="${dir}/ping-url"
 SYNC_KEY="${key}"
 SYNC_HOST="bot@example.invalid"
 MEDIA_KEY="${key}"
@@ -85,10 +94,16 @@ OCR_KEY="${key}"
     );
     if (options.log)
       fs.writeFileSync(path.join(dir, "logs/work.log"), options.log);
-    standIn("rsync");
+    if (options.ping)
+      fs.writeFileSync(path.join(dir, "ping-url"), `${options.ping}\n`);
+    const fail = options.failing
+      ? `case "$*" in *'${options.failing}'*) exit 9;; esac`
+      : "";
+    standIn("curl", fail);
+    standIn("rsync", fail);
     standIn(
       "docker",
-      `case "$*" in *bin/slack-archive.js*) exit ${options.archiveExit ?? 0};; esac`,
+      `${fail}\ncase "$*" in *bin/slack-archive.js*) exit ${options.archiveExit ?? 0};; esac`,
     );
 
     const result = spawnSync(
@@ -176,6 +191,75 @@ OCR_KEY="${key}"
     expect(log).toContain("FAIL: exit 7");
     expect(position(calls, "scripts/publish.sh")).toBe(-1);
     expect(position(calls, "bot@example.invalid")).toBe(-1);
+  });
+
+  describe("telling somebody how it went", () => {
+    const ping = "https://ping.example.invalid/abc";
+    const pings = (calls: Array<string>) =>
+      calls.filter((call) => call.startsWith("curl") && call.includes(ping));
+
+    it("pings once, after everything, on a good night", () => {
+      const { status, calls, log } = runScript({ ping });
+
+      expect(status).toBe(0);
+      expect(pings(calls)).toHaveLength(1);
+      expect(pings(calls)[0]).toMatch(/abc$/);
+      expect(position(calls, ping)).toBeGreaterThan(
+        position(calls, "scripts/publish.sh"),
+      );
+      expect(log).toContain("PING OK");
+    });
+
+    it.each([
+      ["bot@example.invalid:", "index sync"],
+      ["box@example.invalid:./", "media sync"],
+      ["--files-from=", "OCR inputs"],
+      ["scripts/publish.sh", "publish"],
+    ])("goes on when %s fails, and reports it", (failing, name) => {
+      const { status, calls, log } = runScript({ ping, failing });
+
+      expect(status).toBe(0);
+      expect(position(calls, "scripts/publish.sh")).toBeGreaterThan(-1);
+      expect(log).toContain(`PING WITHHELD: ${name}`);
+      expect(pings(calls)).toHaveLength(1);
+      expect(pings(calls)[0]).toContain(`failed: ${name} ${ping}/fail`);
+    });
+
+    it("reports an archive run that failed", () => {
+      const { calls } = runScript({ ping, archiveExit: 7 });
+
+      expect(pings(calls)).toHaveLength(1);
+      expect(pings(calls)[0]).toContain(`exit 7 ${ping}/fail`);
+    });
+
+    it("counts a key that has gone missing as a failure", () => {
+      fs.rmSync(path.join(dir, "publish/publish-key"));
+      const { calls, log } = runScript({ ping });
+
+      expect(log).toContain("PUBLISH SKIP");
+      expect(pings(calls)[0]).toContain("failed: publish");
+    });
+
+    it("stays silent where the address has no place for /fail", () => {
+      const { calls } = runScript({ ping: `${ping}?key=1`, archiveExit: 7 });
+
+      expect(pings(calls)).toHaveLength(0);
+    });
+
+    it("says so when a good night could not be reported", () => {
+      const { status, log } = runScript({ ping, failing: ping });
+
+      expect(status).toBe(0);
+      expect(log).toContain("PING FAIL");
+    });
+
+    it("runs without an address, and says that nobody is told", () => {
+      const { status, calls, log } = runScript();
+
+      expect(status).toBe(0);
+      expect(log).toContain("PING SKIP");
+      expect(position(calls, "curl")).toBe(-1);
+    });
   });
 
   it("trims the log on a failed run too", () => {

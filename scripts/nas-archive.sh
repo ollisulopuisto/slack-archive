@@ -41,6 +41,7 @@ ARCHIVE="$ROOT/$WORKSPACE/slack-archive"
 TOKEN_DIR="${TOKEN_DIR:-/root/.slack-archive/tokens}"
 TOKEN_FILE="$TOKEN_DIR/$WORKSPACE"
 HEARTBEAT_URL_FILE="${HEARTBEAT_URL_FILE:-/root/.nas-heartbeat-url}"
+PING_URL_FILE="${PING_URL_FILE:-/root/.slack-archive/ping-url}"
 START_CHANNEL="${START_CHANNEL:-}"
 EXCLUDE_USER_FILES="${EXCLUDE_USER_FILES:-}"
 SEARCH_EXCLUDE_USERS="${SEARCH_EXCLUDE_USERS:-}"
@@ -63,6 +64,9 @@ OCR_PORT="${OCR_PORT:-22}"
 OCR_KNOWN_HOSTS="${OCR_KNOWN_HOSTS:-}"
 
 HEARTBEAT_PID=""
+
+# What went wrong after the archive itself was done, for report().
+PROBLEMS=""
 
 LOG="$ROOT/logs/$WORKSPACE.log"
 LOCK="$ROOT/logs/$WORKSPACE.lock"
@@ -121,10 +125,49 @@ find_docker() {
   return 1
 }
 
+problem() {
+  PROBLEMS="${PROBLEMS:+$PROBLEMS, }$1"
+}
+
+# Tell somebody who is not this machine how the night went. A failure cannot be
+# left to report itself: the night the NAS is off, nothing here runs at all. So
+# the other end expects a ping every night and raises the alarm when none
+# comes, and only a night where everything worked pings.
+#
+# /fail is how healthchecks.io is told at once instead of by silence. A service
+# that does not know it answers with an error, and still gets the silence.
+report() {
+  if [ ! -s "$PING_URL_FILE" ]; then
+    log "PING SKIP: no $PING_URL_FILE - nobody is told when a night fails"
+    return 0
+  fi
+
+  ping_url=$(head -n 1 "$PING_URL_FILE" | tr -d '[:space:]')
+
+  if [ "$1" -eq 0 ] && [ -z "$PROBLEMS" ]; then
+    if curl -sf -m 30 --retry 3 "$ping_url" > /dev/null 2>&1; then
+      log "PING OK"
+    else
+      log "PING FAIL: could not report a good night, expect a false alarm"
+    fi
+    return 0
+  fi
+
+  log "PING WITHHELD: ${PROBLEMS:-the archive run, exit $1}"
+  case "$ping_url" in
+    *\?*) ;;
+    *)
+      curl -sf -m 30 --retry 3 --data-raw "failed: ${PROBLEMS:-the archive run, exit $1}" \
+        "${ping_url%/}/fail" > /dev/null 2>&1 || true
+      ;;
+  esac
+}
+
 on_exit() {
   _status=$?
   heartbeat_stop
   [ "$_status" -eq 0 ] || log "DIED: exit $_status"
+  report "$_status"
   tail -n 5000 "$LOG" > "$LOG.tmp" 2>/dev/null && mv "$LOG.tmp" "$LOG"
 }
 
@@ -200,7 +243,8 @@ prune_images() {
 sync_index() {
   if [ -z "$SYNC_KEY" ] || [ ! -f "$SYNC_KEY" ]; then
     log "SYNC SKIP: no key at ${SYNC_KEY:-'(unset)'}, nothing shipped"
-    return 0
+    [ -z "$SYNC_KEY" ]
+    return
   fi
 
   if [ -z "$SYNC_HOST" ]; then
@@ -210,7 +254,7 @@ sync_index() {
 
   if [ ! -f "$ARCHIVE/data/search.db" ] || [ ! -f "$ARCHIVE/data/search.js" ]; then
     log "SYNC SKIP: search.db or search.js missing in $ARCHIVE/data"
-    return 0
+    return 1
   fi
 
   log "SYNC START $(du -ch "$ARCHIVE/data/search.db" "$ARCHIVE/data/search.js" 2>/dev/null | tail -1 | cut -f1)"
@@ -234,7 +278,8 @@ sync_index() {
 sync_media() {
   if [ -z "$MEDIA_KEY" ] || [ ! -f "$MEDIA_KEY" ]; then
     log "MEDIA SKIP: no key at ${MEDIA_KEY:-'(unset)'}, nothing uploaded"
-    return 0
+    [ -z "$MEDIA_KEY" ]
+    return
   fi
 
   if [ -z "$MEDIA_DEST" ]; then
@@ -388,7 +433,7 @@ publish_site() {
 
   if [ ! -f "$PUBLISH_DIR/publish-key" ] || [ ! -f "$PUBLISH_DIR/known_hosts" ]; then
     log "PUBLISH SKIP: no key or known_hosts in $PUBLISH_DIR"
-    return 0
+    return 1
   fi
 
   mkdir -p "$PUBLISH_DIR/publish-work"
@@ -451,10 +496,12 @@ if "$DOCKER" run --rm \
 then
   sweep_backups
   log "OK"
-  sync_index
-  sync_media || true
-  push_ocr_inputs || true
-  publish_site || true
+  # One step that fails is no reason to leave out the next, and no reason to
+  # call the night a good one.
+  sync_index || problem "index sync"
+  sync_media || problem "media sync"
+  push_ocr_inputs || problem "OCR inputs"
+  publish_site || problem "publish"
   prune_images
 else
   status=$?
