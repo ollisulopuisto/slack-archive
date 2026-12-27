@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v26.12.27.269] - 2026-12-27
+
+### Changed
+- The log no longer warns every night that the conversation with Slackbot cannot be read. Slack lists it and never opens it. What is archived of it stays.
+
 ## [v26.12.25.268] - 2026-12-25
 
 ### Fixed
