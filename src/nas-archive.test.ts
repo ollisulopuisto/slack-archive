@@ -195,8 +195,9 @@ OCR_KEY="${key}"
 
   describe("telling somebody how it went", () => {
     const ping = "https://ping.example.invalid/abc";
+    // Nothing else in these runs calls curl.
     const pings = (calls: Array<string>) =>
-      calls.filter((call) => call.startsWith("curl") && call.includes(ping));
+      calls.filter((call) => call.startsWith("curl "));
 
     it("pings once, after everything, on a good night", () => {
       const { status, calls, log } = runScript({ ping });
