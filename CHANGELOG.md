@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v26.12.27.271] - 2026-12-31
+
+### Changed
+- **One dependency record, and a newer `rimraf`.** `yarn.lock` was left over from before the move to npm and nothing in the repository referred to it any more, so it is gone: `package-lock.json` is the single record of what is installed. `rimraf` moves to 6.1.7, which brings `glob` 15 with it and closes the Dependabot alerts against `glob` 14.
+
 ## [v26.12.27.270] - 2026-12-27
 
 ### Added
