@@ -1,3 +1,4 @@
+import "./production-mode.js";
 import { parentPort, workerData } from "worker_threads";
 
 import { Channel } from "./interfaces.js";
