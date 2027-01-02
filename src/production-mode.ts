@@ -10,3 +10,8 @@
  * in the entry: a module's imports are evaluated in the order they are written.
  */
 process.env.NODE_ENV ||= "production";
+
+// A module, not a script: the import is what makes this file run at all, and
+// without an export of its own TypeScript reads it as a global script and
+// refuses the import ("has no import/export, so it is not a module").
+export {};
